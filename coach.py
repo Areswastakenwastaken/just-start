@@ -17,7 +17,7 @@ def ask_llm(instruction, user_text):
             {"role": "user", "content": user_text},
         ],
         reasoning_effort="low",
-        max_tokens=2048,  # includes the model's hidden reasoning, so keep it roomy
+        max_tokens=8192,  # hidden reasoning counts too; 2048 sometimes left no reply
     )
     text = reply.choices[0].message.content
     if not text:
