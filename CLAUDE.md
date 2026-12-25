@@ -1,4 +1,4 @@
-# Just Start: project context
+# Unstuck: project context
 
 A voice coach that talks people into STARTING a task they are avoiding.
 Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of four.

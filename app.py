@@ -17,7 +17,7 @@ import voice
 TIMER_SECONDS = int(os.getenv("TIMER_SECONDS", "300"))
 SAME_AS_ME = "Same as me"
 
-st.set_page_config(page_title="Just Start", page_icon="⏱️")
+st.set_page_config(page_title="Unstuck", page_icon="⏱️")
 st.html(Path(__file__).with_name("style.css"))  # makes the rocket trip fill the window
 
 if not voice.MOCK and not os.getenv("SARVAM_API_KEY"):

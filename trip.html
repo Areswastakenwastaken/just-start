@@ -639,7 +639,7 @@ function drawNumbers(y, fuel) {
 }
 function drawTitle(t, show) {           // the app's name, on the first page only
   if (show < .02) return;
-  const text = "JUST START", s = W < 520 ? 5 : 8, left = W / 2 - textWidth(text, s) / 2;
+  const text = "UNSTUCK", s = W < 520 ? 6 : 10, left = W / 2 - textWidth(text, s) / 2;
   const top = Math.max(108, H * .15) - (1 - show) * 40;
   for (const [shift, colour] of [[-s / 2, "#ff5f8a"], [s / 2, "#58e6ff"], [0, "#ffffff"]])
     [...text].forEach((letter, i) => {   // the letters ride a slow wave

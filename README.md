@@ -1,4 +1,4 @@
-# Just Start
+# Unstuck
 
 A voice coach that talks you into starting the task you're avoiding.
 Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
