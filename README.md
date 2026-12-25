@@ -27,7 +27,8 @@ Restart the app after you change `.env`.
 
 - Saaras v4: speech to text
 - Sarvam 105B: finds the blocker, picks each step and runs the check-in
-- Sarvam Prism: spots when a new excuse means the same as an old one
+- Sarvam Prism: spots repeated excuses, judges whether you did the step and notices
+  when you change the subject, which makes the coach stricter
 - Bulbul v3: speaks the reply
 
 ## Known limits

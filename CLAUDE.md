@@ -21,6 +21,10 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    shrinks the last one. (built)
 5. It remembers excuses: "third time you've said you'll do it after dinner." It
    teases from the third time on. (built)
+6. Each step comes with a practical tip. (built)
+7. The coach starts kind (strictness 0) and gets stricter, up to 3, when the user
+   skips a step or changes the subject. Trying softens it by one, and being ill or
+   very upset resets it to 0. It must never insult or shame. (built)
 
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
@@ -44,6 +48,7 @@ and say so if another file has to change.
   `target_language_code`. Max 2,500 characters, 11 languages.
 - Prism: `client.decisions.create`, model `sarvam-prism`. A `choice` question matches
   a new excuse to past ones. It counts as a repeat only at 80% probability or more.
+  Prism also judges the check-in answer and spots changes of subject.
 - Docs: https://docs.sarvam.ai/llms.txt
 
 ## Status

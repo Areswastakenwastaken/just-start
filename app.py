@@ -25,12 +25,14 @@ if not voice.MOCK and not os.getenv("SARVAM_API_KEY"):
 s = st.session_state
 if "stage" not in s:
     s.stage = "task"
+    s.strictness = 0  # 0 is kind, 3 is very strict
+    s.retries = 0     # how often they dodged the blocker question
 
 
 def get_answer(prompt):
     """Let the user speak or type. Returns (text, language), or None if waiting."""
-    clip = st.audio_input(prompt, key=f"mic_{s.stage}")
-    with st.form(f"form_{s.stage}"):
+    clip = st.audio_input(prompt, key=f"mic_{s.stage}_{s.retries}")
+    with st.form(f"form_{s.stage}_{s.retries}"):
         typed = st.text_input("Or type it")
         sent = st.form_submit_button("Send")
     if sent and typed.strip():
@@ -104,9 +106,15 @@ try:
         if answer:
             with st.spinner("Finding your first step..."):
                 s.blocker, s.language = answer
+                if coach.is_diverting(s.line, s.blocker):
+                    s.strictness = coach.new_strictness(s.strictness, "not_done")
+                    s.retries += 1  # gives us an empty microphone and text box
+                    coach_says(coach.ask_blocker(s.task, s.strictness))
+                    st.rerun()
                 counts = store.count_excuses()
                 excuse = coach.find_repeat(s.blocker, list(counts)) or s.blocker
-                step = coach.first_step(s.task, s.blocker, counts[excuse] + 1)
+                step = coach.first_step(s.task, s.blocker, counts[excuse] + 1,
+                                        s.strictness)
                 s.position = store.save_session(s.task, s.blocker, excuse, step)
                 start_timer(step)
             st.rerun()
@@ -121,14 +129,17 @@ try:
     elif s.stage == "check_in":
         if s.line is None:  # ask only once, not on every page refresh
             with st.spinner("Time's up..."):
-                coach_says(coach.ask_progress(s.task, s.step))
+                coach_says(coach.ask_progress(s.task, s.step, s.strictness))
         st.caption(f"Your step was: {s.step}")
         show_coach()
         answer = get_answer("What did you get done?")
         if answer:
             with st.spinner("Finding your next step..."):
                 what_they_did, s.language = answer
-                start_timer(coach.check_in(s.task, s.blocker, s.step, what_they_did))
+                result = coach.judge_progress(s.step, what_they_did)
+                s.strictness = coach.new_strictness(s.strictness, result)
+                start_timer(coach.check_in(s.task, s.blocker, s.step, what_they_did,
+                                           s.strictness))
             st.rerun()
 
         st.caption("Or stop here for now:")
