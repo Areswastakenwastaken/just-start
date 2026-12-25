@@ -5,15 +5,24 @@ STYLE = (
     "You are a warm, slightly cheeky friend who helps someone START a task they "
     "are avoiding. Never lecture. Reply in the same language or language mix the "
     "user used. Your reply is read aloud, so use plain sentences: no lists, "
-    "emojis or markdown. Use at most 35 words."
+    "emojis, markdown or blanks in brackets."
+)
+
+# Added whenever the coach gives a step, so it helps as well as pushes
+TIP = (
+    " Also give ONE practical tip that makes this exact step easier: a concrete "
+    "example, a starting phrase or a simple method for this kind of task. Never "
+    "give generic advice like 'stay focused' or 'put your phone away', and do not "
+    "invent facts about their task."
 )
 
 
-def ask_llm(instruction, user_text):
+def ask_llm(instruction, user_text, max_words=35):
     reply = get_client().chat.completions_v2(
         model="sarvam-105b",
         messages=[
-            {"role": "system", "content": STYLE + "\n\n" + instruction},
+            {"role": "system", "content":
+                f"{STYLE} Use at most {max_words} words.\n\n{instruction}"},
             {"role": "user", "content": user_text},
         ],
         reasoning_effort="low",
@@ -71,20 +80,22 @@ def find_repeat(blocker, past_excuses):
 
 
 def first_step(task, blocker, times=1):
-    """Step 3: one tiny action. Teases them if the excuse is used 3+ times."""
+    """Step 3: one tiny action and a tip. Teases them from the third repeat."""
     if MOCK:
         tease = f"That's excuse number {times} of the same kind! " if times >= 3 else ""
-        return tease + "Open the file and write only the heading. Five minutes. Go!"
+        return tease + ("Open the file and write only the heading. Tip: copy the "
+                        "title from your lab manual. Five minutes. Go!")
     instruction = (
         "Give exactly ONE tiny physical first step they can finish in 5 minutes. "
-        "Fit it to the reason they are stuck. End by telling them to go."
+        "Fit it to the reason they are stuck. End by telling them to go." + TIP
     )
     if times >= 3:
         instruction += (
             f" They have now given this same excuse {times} times. Start by teasing "
             f"them kindly about it: say the number {times} and name the excuse."
         )
-    return ask_llm(instruction, f"What I'm avoiding: {task}\nWhy I'm stuck: {blocker}")
+    return ask_llm(instruction, f"What I'm avoiding: {task}\nWhy I'm stuck: {blocker}",
+                   max_words=60)
 
 
 def ask_progress(task, step):
@@ -108,12 +119,15 @@ def ask_progress(task, step):
 def check_in(task, blocker, step, what_they_did):
     """Step 4b: give the next step, or shrink the last one if they didn't do it."""
     if MOCK:
-        return "Nice, that counts. Now write one messy sentence under it. Go!"
+        return ("Nice, that counts. Now write one messy sentence under it. Tip: "
+                "start with 'The aim of this experiment is'. Go!")
     return ask_llm(
         "Their timer just ended and they told you what they did. If they did the "
         "step, praise it in a few words and give ONE tiny next step. If they did "
         "not, or only did part of it, be kind and give a much SMALLER version of "
-        "the same step. It must fit in 5 minutes. End by telling them to go.",
+        "the same step. If they asked something or said where they got stuck, help "
+        "with that first. It must fit in 5 minutes. End by telling them to go." + TIP,
         f"What I'm avoiding: {task}\nWhy I'm stuck: {blocker}\n"
         f"The step you gave me: {step}\nWhat I got done: {what_they_did}",
+        max_words=60,
     )
