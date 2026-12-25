@@ -37,15 +37,54 @@ def ask_blocker(task):
     )
 
 
-def first_step(task, blocker):
-    """Step 3: one tiny action that fits the blocker."""
+def find_repeat(blocker, past_excuses):
+    """Step 5: return the past excuse that means the same thing, or None."""
+    if not past_excuses:
+        return None
     if MOCK:
-        return "Open the file and write only the heading. Five minutes. Go!"
-    return ask_llm(
+        return blocker if blocker in past_excuses else None
+    # Prism picks one option and does not write text. "new" means no match.
+    options = {"new": "A different reason that is not in this list"}
+    for number, excuse in enumerate(past_excuses):
+        options[f"past_{number}"] = f"The same reason as: {excuse}"
+    try:
+        result = get_client().decisions.create(
+            model="sarvam-prism",
+            state=f"Why I am not starting my task: {blocker}",
+            questions={"match": {
+                "type": "choice",
+                "instructions": "Which past reason means the same as this one? The "
+                                "wording or language may differ.",
+                "criteria": options,
+            }},
+        )
+    except Exception as error:
+        # Excuse memory is a bonus, so the app carries on without it.
+        print("Could not compare excuses:", error)
+        return None
+    answer = result.answers["match"]
+    choice = answer.choice
+    # Only count it when Prism is at least 80% sure, so we don't accuse them wrongly
+    if choice == "new" or answer.probabilities[choice] < 0.8:
+        return None
+    return past_excuses[int(choice.removeprefix("past_"))]
+
+
+def first_step(task, blocker, times=1):
+    """Step 3: one tiny action. Teases them if the excuse is used 3+ times."""
+    if MOCK:
+        tease = f"That's excuse number {times} of the same kind! " if times >= 3 else ""
+        return tease + "Open the file and write only the heading. Five minutes. Go!"
+    instruction = (
         "Give exactly ONE tiny physical first step they can finish in 5 minutes. "
-        "Fit it to the reason they are stuck. End by telling them to go.",
-        f"What I'm avoiding: {task}\nWhy I'm stuck: {blocker}",
+        "Fit it to the reason they are stuck. End by telling them to go."
     )
+    if times >= 3:
+        instruction += (
+            f" They have now given this same excuse {times} times. Start by teasing "
+            f"them kindly about it: say the number {times} and name the excuse."
+        )
+    return ask_llm(instruction, f"What I'm avoiding: {task}\nWhy I'm stuck: {blocker}")
 
 
 def ask_progress(task, step):
@@ -78,7 +117,3 @@ def check_in(task, blocker, step, what_they_did):
         f"What I'm avoiding: {task}\nWhy I'm stuck: {blocker}\n"
         f"The step you gave me: {step}\nWhat I got done: {what_they_did}",
     )
-
-
-# TODO (step 5): pass store.load_history() into the prompts so the coach can say
-#   "this is the third time you've said you'll do it after dinner".

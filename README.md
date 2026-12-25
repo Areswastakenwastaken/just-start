@@ -19,14 +19,15 @@ Restart the app after you change `.env`.
 | File | Job | Next task |
 |---|---|---|
 | `voice.py` | Speech in and out | Choose a voice, test mixed-language speech |
-| `coach.py` | What the coach says | Tune the prompts, write `check_in()` |
-| `app.py` | Page and timer | Spoken check-in when the timer ends |
-| `store.py` | Saved history | Count repeated excuses |
+| `coach.py` | What the coach says | Tune the prompts |
+| `app.py` | Page, timer and check-in | Polish the page |
+| `store.py` | Saved history, counts excuses | Separate history for each user |
 
 ## Sarvam products used
 
 - Saaras v4: speech to text
-- Sarvam 105B: finds the blocker and picks the first step
+- Sarvam 105B: finds the blocker, picks each step and runs the check-in
+- Sarvam Prism: spots when a new excuse means the same as an old one
 - Bulbul v3: speaks the reply
 
 ## Known limits

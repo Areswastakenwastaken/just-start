@@ -82,7 +82,7 @@ def end_timer():
 
 
 def finish(started):
-    store.save_session(s.task, s.blocker, s.step, started)
+    store.finish_session(s.position, s.step, started)
     s.clear()
     st.rerun()
 
@@ -104,7 +104,11 @@ try:
         if answer:
             with st.spinner("Finding your first step..."):
                 s.blocker, s.language = answer
-                start_timer(coach.first_step(s.task, s.blocker))
+                counts = store.count_excuses()
+                excuse = coach.find_repeat(s.blocker, list(counts)) or s.blocker
+                step = coach.first_step(s.task, s.blocker, counts[excuse] + 1)
+                s.position = store.save_session(s.task, s.blocker, excuse, step)
+                start_timer(step)
             st.rerun()
 
     elif s.stage == "timer":

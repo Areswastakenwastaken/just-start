@@ -1,5 +1,6 @@
 """PERSON 4: saved history. One JSON file is enough to begin with."""
 import json
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -12,14 +13,35 @@ def load_history():
     return json.loads(FILE.read_text(encoding="utf-8"))
 
 
-def save_session(task, blocker, step, started):
+def write_history(history):
+    FILE.write_text(json.dumps(history, ensure_ascii=False, indent=2),
+                    encoding="utf-8")
+
+
+def save_session(task, blocker, excuse, step):
+    """Save a new session straight away. Returns its position in the history."""
     history = load_history()
     history.append({
         "when": datetime.now().isoformat(timespec="minutes"),
         "task": task,
-        "blocker": blocker,
+        "blocker": blocker,  # their exact words this time
+        "excuse": excuse,    # the first wording of this excuse, used for counting
         "step": step,
-        "started": started,
+        "started": None,     # not known until they press a Stop button
     })
-    FILE.write_text(json.dumps(history, ensure_ascii=False, indent=2),
-                    encoding="utf-8")
+    write_history(history)
+    return len(history) - 1
+
+
+def finish_session(position, step, started):
+    """Fill in how the session ended."""
+    history = load_history()
+    history[position]["step"] = step
+    history[position]["started"] = started
+    write_history(history)
+
+
+def count_excuses():
+    """How often each excuse was used, such as {"after dinner": 2}."""
+    # Sessions saved before excuse memory existed only have a "blocker"
+    return Counter(h.get("excuse", h["blocker"]) for h in load_history())

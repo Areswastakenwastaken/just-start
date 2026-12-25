@@ -18,8 +18,9 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    afraid of doing it badly. (built)
 3. It gives one tiny first step and starts a 5-minute timer. (built)
 4. When the timer ends, it asks aloud what got done, then gives the next step or
-   shrinks the last one. (TODO)
-5. It remembers excuses: "third time you've said you'll do it after dinner." (TODO)
+   shrinks the last one. (built)
+5. It remembers excuses: "third time you've said you'll do it after dinner." It
+   teases from the third time on. (built)
 
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
@@ -27,7 +28,8 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
 - `voice.py`: speech in and out
 - `coach.py`: prompts and coach replies
-- `app.py`: Streamlit page, timer and stages (task -> blocker -> timer -> done)
+- `app.py`: Streamlit page, timer and stages (task -> blocker -> timer
+  -> check_in, which loops back to timer)
 - `store.py`: history in a JSON file
 
 Each teammate mostly owns one file. Keep changes inside the file being worked on
@@ -40,14 +42,15 @@ and say so if another file has to change.
   towards `max_tokens`, so a low limit can return empty content.
 - Text to speech: `bulbul:v3`. The parameter is `language_code`, NOT
   `target_language_code`. Max 2,500 characters, 11 languages.
-- Possible later addition: Prism (`client.decisions.create`, model `sarvam-prism`)
-  to classify the blocker with a `choice` question.
+- Prism: `client.decisions.create`, model `sarvam-prism`. A `choice` question matches
+  a new excuse to past ones. It counts as a repeat only at 80% probability or more.
 - Docs: https://docs.sarvam.ai/llms.txt
 
 ## Status
 
 - Full flow tested with typed input and canned replies (`MOCK=1`).
-- Not yet tested with a real API key, real Sarvam replies or a real microphone.
+- Tested with real Sarvam replies and speech. The microphone works.
+- Excuse matching tested with real Prism on 12 English, Hindi and Hinglish examples.
 
 ## Working rules
 
