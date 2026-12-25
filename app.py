@@ -1,6 +1,7 @@
 """PERSON 3: the web page and timer. Run with: streamlit run app.py"""
 import os
 import time
+from pathlib import Path
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -8,13 +9,15 @@ from dotenv import load_dotenv
 load_dotenv()  # must come before the imports below, which read settings
 
 import coach
+import rocket
 import store
 import voice
 
 TIMER_SECONDS = int(os.getenv("TIMER_SECONDS", "300"))
+SAME_AS_ME = "Same as me"
 
 st.set_page_config(page_title="Just Start", page_icon="⏱️")
-st.title("Just Start")
+st.html(Path(__file__).with_name("style.css"))  # makes the rocket trip fill the window
 
 if not voice.MOCK and not os.getenv("SARVAM_API_KEY"):
     st.error("No API key found. Copy .env.example to .env and add your key.")
@@ -26,19 +29,31 @@ s = st.session_state
 if "stage" not in s:
     s.stage = "task"
     s.strictness = 0  # 0 is kind, 3 is very strict
-    s.retries = 0     # how often they dodged the blocker question
 
 
-def get_answer(prompt):
+# Today's points are the rocket's fuel. The app's name shows on the first page only.
+rocket.draw(store.points_today(), show_title=s.stage == "task")
+
+# Rewards are saved in "reward" first, because the page reloads after each answer
+if "reward" in s:
+    st.toast(s.pop("reward"), icon="🚀")
+
+# The menu shows on every stage, so the language can be changed at any time
+with st.container(key="language"):
+    st.selectbox("Coach speaks", [SAME_AS_ME, *voice.LANGUAGES], key="coach_language")
+chosen = None if s.coach_language == SAME_AS_ME else s.coach_language
+
+
+def get_answer():
     """Let the user speak or type. Returns (text, language), or None if waiting."""
-    clip = st.audio_input(prompt, key=f"mic_{s.stage}_{s.retries}")
-    with st.form(f"form_{s.stage}_{s.retries}"):
-        typed = st.text_input("Or type it")
-        sent = st.form_submit_button("Send")
-    if sent and typed.strip():
-        return typed.strip(), s.get("language", "en-IN")
-    if clip:
-        text, language = voice.listen(clip.getvalue())
+    sent = st.chat_input("Type or tap the mic", key=f"answer_{s.stage}",
+                         accept_audio=True)
+    if sent is None:
+        return None
+    if sent.text.strip():
+        return sent.text.strip(), s.get("language", "en-IN")
+    if sent.audio:
+        text, language = voice.listen(sent.audio.getvalue())
         if text:
             return text, language
         st.warning("I didn't catch that. Please record it again.")
@@ -48,15 +63,29 @@ def get_answer(prompt):
 def coach_says(text):
     """Save the coach's line and its audio, so page refreshes don't pay for it again."""
     s.line = text
+    s.line_language = chosen
     s.audio = None
     try:
-        s.audio = voice.speak(text, s.language)
+        s.audio = voice.speak(text, voice.LANGUAGES.get(chosen, s.language))
     except Exception as error:
         print("Speech failed, showing text only:", error)
 
 
+def switch_language():
+    """Repeat the current line in the newly chosen language."""
+    s.line_language = chosen  # set first, so a failure is not retried forever
+    try:
+        line = voice.translate(s.line, chosen)
+        if "step" in s:
+            s.step = line if s.step == s.line else voice.translate(s.step, chosen)
+        coach_says(line)
+    except Exception as error:
+        print("Translation failed:", error)
+        st.warning(f"I couldn't repeat that in {chosen}, but my next reply will be.")
+
+
 def show_coach():
-    st.subheader(s.line)
+    st.subheader(s.line, anchor=False)
     if s.audio:
         st.audio(s.audio, format="audio/wav", autoplay=True)
 
@@ -64,7 +93,7 @@ def show_coach():
 @st.fragment(run_every=1)
 def show_timer():
     left = max(0, int(s.ends_at - time.time()))
-    st.metric("Time left", f"{left // 60}:{left % 60:02d}")
+    st.metric("Time left", f"{left // 60}:{left % 60:02d}", label_visibility="collapsed")
     if left == 0:
         end_timer()
         st.rerun()
@@ -83,71 +112,100 @@ def end_timer():
     s.stage = "check_in"
 
 
-def finish(started):
+def give_points(points, reason):
+    """Save the points and return the message to show after the page reloads."""
+    old_place = rocket.last_place(store.points_today())
+    store.add_points(s.position, points)
+    new_place = rocket.last_place(store.points_today())
+    message = f"+{points} fuel! {reason}"
+    if new_place > old_place:
+        message += f" You reached {rocket.PLACES[new_place][0]}!"
+    return message
+
+
+def finish(started, finished=False):
     store.finish_session(s.position, s.step, started)
-    s.clear()
+    reward = None
+    if finished:
+        reward = give_points(store.FINISH_POINTS, "You finished the whole task.")
+    elif started:
+        reward = give_points(store.STEP_POINTS, "You got started.")
+    for key in list(s.keys()):
+        if key != "coach_language":  # keep this for the next task
+            del s[key]
+    if reward:
+        s.reward = reward
     st.rerun()
 
 
-try:
-    if s.stage == "task":
-        answer = get_answer("What are you avoiding right now?")
-        if answer:
-            with st.spinner("Thinking..."):
-                s.task, s.language = answer
-                coach_says(coach.ask_blocker(s.task))
-            s.stage = "blocker"
-            st.rerun()
+# Everything the coach says and asks goes in one small panel over the rocket trip
+with st.container(key="panel"):
+    try:
+        if s.get("line") and chosen and chosen != s.line_language:
+            with st.spinner(f"Switching to {chosen}..."):
+                switch_language()
 
-    elif s.stage == "blocker":
-        st.caption(f"You said: {s.task}")
-        show_coach()
-        answer = get_answer("What's stopping you?")
-        if answer:
-            with st.spinner("Finding your first step..."):
-                s.blocker, s.language = answer
-                if coach.is_diverting(s.line, s.blocker):
-                    s.strictness = coach.new_strictness(s.strictness, "not_done")
-                    s.retries += 1  # gives us an empty microphone and text box
-                    coach_says(coach.ask_blocker(s.task, s.strictness))
-                    st.rerun()
-                counts = store.count_excuses()
-                excuse = coach.find_repeat(s.blocker, list(counts)) or s.blocker
-                step = coach.first_step(s.task, s.blocker, counts[excuse] + 1,
-                                        s.strictness)
-                s.position = store.save_session(s.task, s.blocker, excuse, step)
-                start_timer(step)
-            st.rerun()
+        if s.stage == "task":
+            st.subheader("What are you avoiding right now?", anchor=False)
+            answer = get_answer()
+            if answer:
+                with st.spinner("Thinking..."):
+                    s.task, s.language = answer
+                    coach_says(coach.ask_blocker(s.task, language=chosen))
+                s.stage = "blocker"
+                st.rerun()
 
-    elif s.stage == "timer":
-        show_coach()
-        show_timer()
-        if st.button("I'm done early"):
-            end_timer()
-            st.rerun()
+        elif s.stage == "blocker":
+            show_coach()
+            answer = get_answer()
+            if answer:
+                with st.spinner("Finding your first step..."):
+                    s.blocker, s.language = answer
+                    if coach.is_diverting(s.line, s.blocker):
+                        s.strictness = coach.new_strictness(s.strictness, "not_done")
+                        coach_says(coach.ask_blocker(s.task, s.strictness, chosen))
+                        st.rerun()
+                    counts = store.count_excuses()
+                    excuse = coach.find_repeat(s.blocker, list(counts)) or s.blocker
+                    step = coach.first_step(s.task, s.blocker, counts[excuse] + 1,
+                                            s.strictness, chosen)
+                    s.position = store.save_session(s.task, s.blocker, excuse, step)
+                    start_timer(step)
+                st.rerun()
 
-    elif s.stage == "check_in":
-        if s.line is None:  # ask only once, not on every page refresh
-            with st.spinner("Time's up..."):
-                coach_says(coach.ask_progress(s.task, s.step, s.strictness))
-        st.caption(f"Your step was: {s.step}")
-        show_coach()
-        answer = get_answer("What did you get done?")
-        if answer:
-            with st.spinner("Finding your next step..."):
-                what_they_did, s.language = answer
-                result = coach.judge_progress(s.step, what_they_did)
-                s.strictness = coach.new_strictness(s.strictness, result)
-                start_timer(coach.check_in(s.task, s.blocker, s.step, what_they_did,
-                                           s.strictness))
-            st.rerun()
+        elif s.stage == "timer":
+            show_coach()
+            show_timer()
+            if st.button("I'm done early", type="tertiary", width="stretch"):
+                end_timer()
+                st.rerun()
 
-        st.caption("Or stop here for now:")
-        yes, no = st.columns(2)
-        if yes.button("Stop, I got started"):
-            finish(True)
-        if no.button("Stop, I didn't start"):
-            finish(False)
+        elif s.stage == "check_in":
+            if s.line is None:  # ask only once, not on every page refresh
+                with st.spinner("Time's up..."):
+                    coach_says(coach.ask_progress(s.task, s.step, s.strictness,
+                                                  chosen))
+            st.caption(f"Your step was: {s.step}")
+            show_coach()
+            answer = get_answer()
+            if answer:
+                with st.spinner("Finding your next step..."):
+                    what_they_did, s.language = answer
+                    result = coach.judge_progress(s.step, what_they_did)
+                    s.strictness = coach.new_strictness(s.strictness, result)
+                    start_timer(coach.check_in(s.task, s.blocker, s.step, what_they_did,
+                                               s.strictness, chosen))
+                    if result == "did_it":
+                        s.reward = give_points(store.STEP_POINTS, "Step done.")
+                st.rerun()
 
-except Exception as error:
-    st.error(f"Something went wrong: {error}")
+            done, yes, no = st.columns(3)
+            if done.button("I finished it all!", type="tertiary", width="stretch"):
+                finish(True, finished=True)
+            if yes.button("I got started", type="tertiary", width="stretch"):
+                finish(True)
+            if no.button("I didn't start", type="tertiary", width="stretch"):
+                finish(False)
+
+    except Exception as error:
+        st.error(f"Something went wrong: {error}")

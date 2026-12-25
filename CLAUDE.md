@@ -25,6 +25,11 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
 7. The coach starts kind (strictness 0) and gets stricter, up to 3, when the user
    skips a step or changes the subject. Trying softens it by one, and being ill or
    very upset resets it to 0. It must never insult or shame. (built)
+8. A menu sets the coach's language at any time: 11 languages, or "Same as me".
+   Switching repeats the current line in the new language. (built)
+9. Points are rocket fuel: 10 for each step done, 50 for finishing the whole task. The
+   rocket flies from Earth to the edge of the universe and resets every day. Two
+   typical tasks reach Mars; the edge takes 1,600 fuel, over 20 tasks. (built)
 
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
@@ -34,7 +39,13 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `coach.py`: prompts and coach replies
 - `app.py`: Streamlit page, timer and stages (task -> blocker -> timer
   -> check_in, which loops back to timer)
-- `store.py`: history in a JSON file
+- `store.py`: history in a JSON file, points
+- `rocket.py`: the rocket trip: its list of places and the facts it passes
+- `style.css`: makes the trip fill the window, with the coach's panel floating on top.
+  Keep the page minimal. Colours and font are in `.streamlit/config.toml`
+- `trip.html`: draws and animates the trip as pixel art (JavaScript, shown by `rocket.py`).
+  It reads the fuel and the panel's position from the page, so it never reloads.
+  Adding a place to `rocket.py` also needs a drawing in its `SCENERY` list
 
 Each teammate mostly owns one file. Keep changes inside the file being worked on
 and say so if another file has to change.
@@ -49,6 +60,8 @@ and say so if another file has to change.
 - Prism: `client.decisions.create`, model `sarvam-prism`. A `choice` question matches
   a new excuse to past ones. It counts as a repeat only at 80% probability or more.
   Prism also judges the check-in answer and spots changes of subject.
+- Translate: `client.text.translate`, model `mayura:v1`, max 1,000 characters. Here
+  the parameter IS `target_language_code`.
 - Docs: https://docs.sarvam.ai/llms.txt
 
 ## Status

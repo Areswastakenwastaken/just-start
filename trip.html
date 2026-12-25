@@ -1,0 +1,718 @@
+<!doctype html>
+<!-- The pixel-art rocket trip, which fills the whole window behind the coach's panel.
+     rocket.py fills in the places and facts below and shows this page.
+     Everything is drawn with code: there are no image files or downloaded fonts. -->
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #070b1a; overflow: hidden; }
+  #screen { position: relative; height: 100vh; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+  /* old monitor look: faint lines and darker edges */
+  #screen::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(3, 6, 20, .13) 0 1px, transparent 1px 3px);
+    box-shadow: inset 0 0 160px rgba(3, 6, 20, .5); }
+</style>
+<div id="screen"><canvas id="view" role="img"></canvas></div>
+<script>
+"use strict";
+const TRIP = /*TRIP_DATA*/null;  // {places, facts, big} from rocket.py
+
+// ---------------------------------------------------------------- helpers
+const PX = 4;                    // one art pixel is 4 screen pixels
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const mix = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const ramp = (...colours) => colours.map(rgb);
+const mod = (a, b) => ((a % b) + b) % b;
+// The same numbers in always give the same "random" number out
+const rand = (x, y = 0, z = 0) => {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(z | 0, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+const noise = (x, y, seed) => {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  return mix(mix(rand(ix, iy, seed), rand(ix + 1, iy, seed), u),
+             mix(rand(ix, iy + 1, seed), rand(ix + 1, iy + 1, seed), u), v);
+};
+const clouds = (x, y, seed) => noise(x, y, seed) * .55 + noise(x * 2.1, y * 2.1, seed + 7) * .3
+  + noise(x * 4.3, y * 4.3, seed + 13) * .15;
+// Dithering: a fixed checker pattern that blends two colours the pixel-art way
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + .5) / 16);
+const dither = (x, y) => BAYER[(mod(y, 4) << 2) + mod(x, 4)];
+const shade = (colours, v, x, y, spread = .9) =>
+  colours[clamp(Math.floor(v * colours.length + (dither(x, y) - .5) * spread), 0, colours.length - 1)];
+
+// ---------------------------------------------------------------- the route
+const places = TRIP.places, last = places.length - 1;
+const LIGHT_YEAR = 9.46e12;
+places.forEach((p, i) => p.y = i ? places[i - 1].y + 480 + (p.fuel - places[i - 1].fuel) * .8 : 0);
+const legOf = (key, v) => { let i = 0; while (i < last && places[i + 1][key] <= v) i++; return i; };
+
+function heightAt(fuel) {               // fuel -> height in the drawn world
+  const i = legOf("fuel", fuel);
+  if (i === last) return places[last].y;
+  const a = places[i], b = places[i + 1];
+  return mix(a.y, b.y, (fuel - a.fuel) / (b.fuel - a.fuel));
+}
+function kmAt(y) {                      // height -> real distance; speeds up on every leg
+  const i = legOf("y", y);
+  if (i === last) return places[last].km;
+  const a = places[i], b = places[i + 1], t = clamp((y - a.y) / (b.y - a.y));
+  return i ? a.km * Math.pow(b.km / a.km, t) : b.km * t;
+}
+function heightOfKm(km) {
+  const i = legOf("km", km), a = places[i], b = places[Math.min(i + 1, last)];
+  if (i === last) return a.y;
+  return mix(a.y, b.y, i ? Math.log(km / a.km) / Math.log(b.km / a.km) : km / b.km);
+}
+function distanceWords(km) {            // [number, unit]
+  let n = km, unit = "KM", size = "";
+  if (km >= LIGHT_YEAR / 10) { n = km / LIGHT_YEAR; unit = "LIGHT-YEARS"; }
+  if (n >= 1e9) { n /= 1e9; size = "BILLION "; } else if (n >= 1e6) { n /= 1e6; size = "MILLION "; }
+  const digits = n < 100 && (size || unit !== "KM") ? 1 : 0;
+  const number = n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return [number.replace(/\.0$/, ""), size + unit];
+}
+const plain = name => name.replace(/^the /, "").toUpperCase();
+// Each fact goes on the side away from the nearest planet (odd places are drawn on the right)
+TRIP.facts.forEach(f => {
+  f.y = heightOfKm(f.km);
+  const nearest = places.reduce((best, p, i) => i && Math.abs(p.y - f.y) < Math.abs(places[best].y - f.y) ? i : best, 1);
+  f.side = nearest % 2 ? -1 : 1;
+});
+
+// ---------------------------------------------------------------- pixel lettering (5 x 7 dots)
+const FONT = {};
+`A0E11111F111111|B1E11111E11111E|C0E11101010110E|D1E11111111111E|E1F10101E10101F|F1F10101E101010
+G0E11101711110F|H1111111F111111|I0E04040404040E|J0702020202120C|K11121418141211|L1010101010101F
+M111B1515111111|N11111915131111|O0E11111111110E|P1E11111E101010|Q0E11111115120D|R1E11111E141211
+S0F10100E01011E|T1F040404040404|U1111111111110E|V11111111110A04|W1111111515150A|X11110A040A1111
+Y11110A04040404|Z1F01020408101F|00E11131519110E|1040C040404040E|20E11010204081F|31F02040201110E
+402060A121F0202|51F101E0101110E|60608101E11110E|71F010204080808|80E11110E11110E|90E11110F01020C
+.00000000000C0C|,000000000C0408|-0000001F000000|+0004041F040400|:000C0C000C0C00|!04040404040004
+'0C040800000000|/00010204081000|^0004040E0E1F1F|<02060E1E0E0602|*0000040E040000`
+  .split(/[|\n]/).forEach(g => FONT[g[0]] = g.slice(1).match(/../g).map(h => parseInt(h, 16)));
+
+const textWidth = (text, s) => text.length * 6 * s - s;
+function write(text, x, y, s, colour, { align = "left", alpha = 1, glow = 0 } = {}) {
+  if (align === "right") x -= textWidth(text, s);
+  if (align === "center") x -= textWidth(text, s) / 2;
+  x = Math.round(x); y = Math.round(y);
+  g.save();
+  g.globalAlpha *= alpha;
+  g.fillStyle = colour;
+  if (glow) { g.shadowColor = colour; g.shadowBlur = glow; }
+  g.beginPath();
+  for (let i = 0; i < text.length; i++) {
+    const rows = FONT[text[i]];
+    if (rows) for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++)
+      if (rows[r] >> (4 - c) & 1) g.rect(x + (i * 6 + c) * s, y + r * s, s, s);
+  }
+  g.fill();
+  g.restore();
+}
+function wrap(text, s, width) {         // split into lines that fit
+  const lines = [""];
+  for (const word of text.split(" ")) {
+    const longer = (lines[lines.length - 1] + " " + word).trim();
+    if (textWidth(longer, s) <= width) lines[lines.length - 1] = longer; else lines.push(word);
+  }
+  return lines.filter(Boolean);
+}
+
+// ---------------------------------------------------------------- sprites
+function sprite(w, h, paint) {          // paint(x, y) returns [r, g, b], [r, g, b, a] or null
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  repaint(c, paint);
+  return c;
+}
+function repaint(c, paint) {
+  const ctx = c.getContext("2d"), img = ctx.createImageData(c.width, c.height);
+  for (let y = 0, i = 0; y < c.height; y++) for (let x = 0; x < c.width; x++, i += 4) {
+    const p = paint(x, y);
+    if (p) { img.data[i] = p[0]; img.data[i + 1] = p[1]; img.data[i + 2] = p[2]; img.data[i + 3] = p[3] ?? 255; }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+function fromRows(rows, palette) {      // a drawing made of letters, one per pixel
+  const colours = Object.fromEntries(Object.entries(palette).map(([k, v]) => [k, rgb(v)]));
+  return sprite(rows[0].length, rows.length, (x, y) => colours[rows[y][x]] || null);
+}
+// Moving scenery (turning planets) is repainted a few times a second, only while visible
+function living(w, h, fps, paint) {
+  let c = null, stamp = -1;
+  return t => {
+    const now = calm ? 0 : Math.floor(t * fps);
+    if (!c) c = sprite(w, h, () => null);
+    if (now !== stamp) { stamp = now; repaint(c, (x, y) => paint(x, y, now / fps)); }
+    return c;
+  };
+}
+function planet(r, fps, look, air) {    // look(u, v, x, y, t) returns [colours, brightness change]
+  const size = r * 2 + 5, m = r + 2;
+  return living(size, size, fps, (px, py, t) => {
+    const x = (px - m) / r, y = (py - m) / r, d = x * x + y * y;
+    if (d > 1) {
+      const rim = Math.sqrt(d) - 1;
+      return air && rim < 1.6 / r && x + y + dither(px, py) * .7 < .4 ? [...rgb(air), 120] : null;
+    }
+    const z = Math.sqrt(1 - d), light = clamp(.12 + .95 * (-.56 * x - .52 * y + .64 * z));
+    const [colours, change = 0] = look(Math.atan2(x, z) + t * .05, y, x, y, t);
+    return shade(colours, clamp(light + change, 0, .999), px, py);
+  });
+}
+
+const GREY = ramp("#23263d", "#3f435f", "#686c86", "#9698a8", "#c6c5c4", "#efece0");
+const RUST = ramp("#2f0f1c", "#5e1c23", "#93352a", "#c65a35", "#ea8a52", "#ffc189");
+const RUST_DARK = ramp("#240c19", "#46161f", "#6c2726", "#8f3d2c", "#b35a3a", "#d58157");
+const ICE = ramp("#3b3550", "#6f6b8a", "#a9a7be", "#d6d8e4", "#f4f7fb", "#ffffff");
+const CREAM = ramp("#33201f", "#6b4330", "#a57549", "#d3a76f", "#f0d29c", "#fff0cd");
+const BROWN = ramp("#2a171c", "#50291f", "#7f452c", "#ab6840", "#cf9159", "#eab981");
+const SPOT = ramp("#350f1a", "#661f22", "#97352c", "#c4533a", "#df7a50", "#f2a176");
+const GOLD = ramp("#2f2420", "#5f4a34", "#967a4d", "#c9ab6d", "#ecd598", "#fff3c9");
+const BLUE = ramp("#0b1140", "#17246e", "#2443a6", "#3a6cd6", "#69a0f5", "#b2dcff");
+const BLUE_DARK = ramp("#090d34", "#121b59", "#1c3488", "#2c55b5", "#4d80da", "#8cbcf5");
+const EMBER = ramp("#5a0f1f", "#a02222", "#dd4527", "#ff7a3a", "#ffb765", "#fff0c0");
+const VIOLET = ramp("#2b1a63", "#5130a0", "#8152d6", "#b385f5", "#e2c4ff", "#ffffff");
+
+const craters = Array.from({ length: 16 }, (_, i) =>
+  [rand(i, 1) * 6.28 - 3.14, rand(i, 2) * 1.7 - .85, .08 + rand(i, 3) * .17]);
+const moon = planet(25, 4, (u, v) => {
+  let change = (clouds(u * 1.6 + 9, v * 2 + 4, 21) - .5) * .5;
+  for (const [cu, cv, cr] of craters) {
+    const du = (mod(u - cu + 3.14, 6.28) - 3.14) * Math.sqrt(1 - v * v * .9), dv = v - cv, d = Math.hypot(du, dv);
+    if (d < cr) change += d > cr * .72 ? (du + dv < 0 ? -.2 : .2) : -.13;
+  }
+  return [GREY, change];
+});
+const mars = planet(28, 4, (u, v) => {
+  if (v < -.86 + clouds(u * 3, 1, 5) * .1) return [ICE, .15];
+  const n = clouds(u * 1.7 + 3, v * 2.6, 31);
+  return [n > .53 ? RUST_DARK : RUST, (n - .5) * .5];
+}, "#ff9a6a");
+const jupiter = planet(42, 6, (u, v) => {
+  const wave = (clouds(u * 3, v * 9, 41) - .5) * .16, band = Math.sin((v + wave) * 15);
+  const su = (mod(u - 5.9 + 3.14, 6.28) - 3.14) / .34, sv = (v - .36) / .15, spot = su * su + sv * sv;
+  if (spot < 1) return [SPOT, spot > .6 ? .06 : -.02];
+  return [band > .1 ? BROWN : CREAM, (clouds(u * 5, v * 16, 43) - .5) * .28 + (spot < 1.7 ? .1 : 0)];
+}, "#f0c89a");
+const neptune = planet(30, 5, (u, v) => {
+  const n = clouds(u * 1.8, v * 7, 51);
+  if (n > .68 && Math.abs(v) < .7) return [ICE, .05];
+  const storm = Math.hypot((mod(u - 1.2 + 3.14, 6.28) - 3.14) / .34, (v + .2) / .16);
+  return [storm < 1 || Math.sin(v * 9 + n * 2) > .45 ? BLUE_DARK : BLUE, (n - .5) * .25];
+}, "#79b8ff");
+
+const saturn = living(136, 84, 5, (px, py, t) => {
+  const r = 27, x0 = px - 68, y0 = py - 42, a = -.3;
+  const rx = x0 * Math.cos(a) + y0 * Math.sin(a), ry = -x0 * Math.sin(a) + y0 * Math.cos(a);
+  const ring = Math.hypot(rx, ry / .3) / r, x = x0 / r, y = y0 / r, d = x * x + y * y;
+  const inRing = ring > 1.3 && ring < 2.35 && !(ring > 1.93 && ring < 2.02);
+  if (inRing && (ry > 0 || d > 1)) {
+    const behind = ry < 0 && rx > 0 && Math.abs(y) < .75 && rx < r * 1.75 ? -.3 : 0;   // the planet's shadow
+    const glow = .58 + Math.sin(ring * 26) * .16 + (ring > 2.02 ? -.14 : .06) + behind;
+    return shade(GOLD, clamp(glow, 0, .95), px, py);
+  }
+  if (d > 1) return null;
+  const z = Math.sqrt(1 - d), light = clamp(.12 + .95 * (-.56 * x - .52 * y + .64 * z));
+  const v = ry / r, under = ry < 0 && ry > -5 ? -.16 : 0;
+  return shade(Math.sin(v * 14) > .3 ? BROWN : GOLD, clamp(light + under + (clouds(x * 2 + t * .1, v * 12, 61) - .5) * .18, 0, .99), px, py);
+});
+
+const redStar = living(92, 92, 7, (px, py, t) => {
+  const x = (px - 46) / 24, y = (py - 46) / 24, d = Math.hypot(x, y), a = Math.atan2(y, x);
+  if (d < 1) return shade(EMBER, clamp(.98 - d * d * .5 + (clouds(x * 3 + t * .25, y * 3 - t * .15, 71) - .5) * .75, 0, .99), px, py);
+  const flare = 1.32 + clouds(a * 2.4 + 8, t * .35, 73) * .55;
+  const heat = 1 - (d - 1) / (flare - 1);
+  if (heat > dither(px, py) * .95) return [...EMBER[heat > .6 ? 3 : heat > .3 ? 2 : 1], 230];
+  return d < 1.9 && (1.9 - d) * .3 > dither(px, py) ? [...EMBER[0], 200] : null;
+});
+
+const blackHole = living(144, 92, 9, (px, py, t) => {
+  const r = 15, x0 = px - 72, y0 = py - 46, a = -.16;
+  const x = (x0 * Math.cos(a) + y0 * Math.sin(a)) / r, y = (-x0 * Math.sin(a) + y0 * Math.cos(a)) / r;
+  const d = Math.hypot(x, y), disc = Math.hypot(x, y / .17), side = 1 - x * .16;   // brighter on the side turning towards us
+  const swirl = clouds(Math.atan2(y / .17, x) * 2.2 - t * 1.3 + disc, disc * 3.2, 81);
+  if (disc > 1.35 && disc < 4.5 && (y > 0 || d > 1.06)) {
+    const heat = (1.18 - (disc - 1.35) / 3.5) * side * (.55 + swirl * .75);
+    if (heat > dither(px, py) * .55) return shade(EMBER, clamp(heat, 0, .99), px, py);
+  }
+  if (d < 1.02) return [2, 2, 8];
+  if (d < 1.16) return EMBER[5];                            // the thin ring of trapped light
+  if (d < 1.95) {                                           // light bent over the top and underneath
+    const heat = (1.05 - (d - 1.16) / .8) * side * (y < 0 ? 1 : .55) * (.6 + clouds(Math.atan2(y, x) * 3 - t, d * 4, 83) * .7);
+    if (heat > dither(px, py) * .7) return shade(EMBER, clamp(heat * .9, 0, .99), px, py);
+  }
+  return null;
+});
+
+function galaxy(w, h, colours, tilt, squash, seed, turn) {
+  const R = w * .46;
+  return living(w, h, 4, (px, py, t) => {
+    const x0 = px - w / 2, y0 = py - h / 2;
+    const x = (x0 * Math.cos(tilt) + y0 * Math.sin(tilt)) / R, y = (-x0 * Math.sin(tilt) + y0 * Math.cos(tilt)) / R / squash;
+    const d = Math.hypot(x, y);
+    if (d > 1.05) return null;
+    const a = Math.atan2(y, x) + t * turn;
+    const arms = .5 + .5 * Math.cos(2 * (a - Math.log(d + .06) * 2.6));
+    const dust = clouds(x * 7 + 20, y * 7 + 20, seed);
+    const light = Math.exp(-d * 6.5) * 1.5 + (1 - d) * (arms * arms * .95 + .1) * (.45 + dust);
+    if (light < .1 + dither(px, py) * .32) return null;
+    return rand(px, py, seed) > .985 ? [255, 255, 255] : shade(colours, clamp(light, 0, .99), px, py);
+  });
+}
+const andromeda = galaxy(132, 84, VIOLET, -.42, .42, 91, .12);
+const farGalaxies = [
+  galaxy(26, 18, ramp("#3a2a6e", "#6a55a8", "#a99be0", "#ffffff"), .5, .45, 92, 0),
+  galaxy(20, 18, ramp("#5e2a4e", "#a5527c", "#f0a8b8", "#ffffff"), -.7, .8, 93, 0),
+  galaxy(22, 12, ramp("#1e4a6e", "#3c88a8", "#96dce8", "#ffffff"), .2, .3, 94, 0),
+];
+
+const ROCKET = fromRows([
+  "......k......", ".....krk.....", ".....krk.....", "....kprmk....", "....kprmk....", "...kprrmmk...",
+  "...kkkkkkk...", "...kwwwgdk...", "..kwwwwggdk..", "..kwwkkkgdk..", "..kwkcbbkdk..", "..kwkcbbkdk..",
+  "..kwkbbnkdk..", "..kwwkkkgdk..", "..kwwwwggdk..", "..kwwwwggdk..", "..kprrrmmmk..", "..kwwwwggdk..",
+  ".kkwwwwggdkk.", "kpkwwwwggdkmk", "krkwwwwggdkmk", "krkwwwwggdkmk", "krrkwwwgdkmmk", "krrkkkkkkkmmk",
+  "krkkdgddkkkmk", "kk..kdddk..kk",
+], { k: "#0b1026", w: "#f7f9ff", g: "#c3cce4", d: "#8490b4", r: "#ff4f7b", p: "#ff9ab4", m: "#c22a5a",
+     c: "#c9fbff", b: "#4fd8f7", n: "#2583b8" });
+
+const STATION = fromRows([
+  "bbnbb.......s.......bbnbb", "bnbbn......wsw......bnbbn", "nbbnb......wgw......nbbnb", "bbnbb......wgw......bbnbb",
+  "bnbbn...wwwwgwwww...bnbbn", "ssssssssgggwwwgggssssssss", "bnbbn...wwwwgwwww...bnbbn", "bbnbb......wgw......bbnbb",
+  "nbbnb....ggwgwgg....nbbnb", "bnbbn......wgw......bnbbn", "bbnbb.......y.......bbnbb",
+], { b: "#3266c8", n: "#7db2ff", s: "#98a3bf", w: "#eef2fb", g: "#9aa6c4", y: "#ffd45e" });
+const SATELLITE = fromRows(["bnb..w..bnb", "nbnsgwgsnbn", "bnb.ggg.bnb", ".....y....."],
+  { b: "#3266c8", n: "#7db2ff", s: "#98a3bf", w: "#eef2fb", g: "#9aa6c4", y: "#ffd45e" });
+const TELESCOPE = fromRows(["....yy.yy....", "...yoyyoyy...", "....yy.yy....", "......s......", ".ppppppppppp.", "..mmmmmmmmm.."],
+  { y: "#ffd45e", o: "#e09a2a", s: "#98a3bf", p: "#d9b8e8", m: "#8a6aa8" });
+const PROBE = fromRows(["..wwwww......", "...wgw.......", "....w........", "sssgggsssssss", "...ggg.......", "..s...s......", ".s.....y....."],
+  { w: "#eef2fb", g: "#9aa6c4", s: "#6f7a9a", y: "#ffd45e" });
+const ROCKS = [[9, 1], [7, 2], [12, 3], [5, 4]].map(([s, seed]) => sprite(s, s, (x, y) => {
+  const nx = (x + .5) / s * 2 - 1, ny = (y + .5) / s * 2 - 1, d = Math.hypot(nx, ny);
+  return d > .72 + noise(nx * 2 + 5, ny * 2 + 5, seed) * .35 ? null : shade(BROWN, clamp(.45 - nx * .28 - ny * .3), x, y);
+}));
+const CLOUDS = [[46, 17, 1], [34, 13, 2], [58, 20, 3]].map(([w, h, seed]) => {
+  const puffs = Array.from({ length: 7 }, (_, i) => {
+    const at = (i + .5) / 7, tall = Math.sin(at * Math.PI);
+    return [at * w, h - 2 - tall * h * .3 - rand(i, seed) * 2, 3 + tall * h * .42 * (.75 + rand(i, seed, 5) * .5)];
+  });
+  return sprite(w, h, (x, y) => {
+    if (y > h - 2) return null;
+    let depth = 0;
+    for (const [cx, cy, r] of puffs) depth = Math.max(depth, r - Math.hypot(x + .5 - cx, y + .5 - cy));
+    return depth <= 0 ? null : y > h - 5 - noise(x / 4, 1, seed) * 4 ? rgb("#b9dcf0") : depth < 1.6 && x > w * .55 ? rgb("#dcf0fa") : [255, 255, 255];
+  });
+});
+const SUN = sprite(56, 56, (x, y) => {
+  const d = Math.hypot(x - 27.5, y - 27.5);
+  if (d < 14) return d < 11 ? rgb("#fff3b8") : rgb("#ffd766");
+  return d < 27 && (27 - d) / 13 * .6 > dither(x, y) ? [255, 231, 150, 110] : null;
+});
+const nebula = (seed, colours) => sprite(120, 90, (x, y) => {
+  const edge = 1 - Math.hypot((x - 60) / 60, (y - 45) / 45);
+  const n = clouds(x / 17 + seed, y / 14, seed) + edge * .55 - .62;
+  return n <= dither(x, y) * .22 ? null : [...shade(colours, clamp(n * 2.1, 0, .99), x, y), 105];
+});
+const NEBULAE = [
+  nebula(101, ramp("#3a1650", "#7a2a78", "#c24a8a", "#ff9ab0")), nebula(102, ramp("#122a5e", "#1f5a92", "#38a0b8", "#a0f0e0")),
+  nebula(103, ramp("#4a1e30", "#94402e", "#d88a3e", "#ffe09a")), nebula(104, ramp("#231a66", "#4a32a8", "#8460e0", "#d0b0ff")),
+];
+
+// The launch site is one long strip, drawn once
+const GROUND_W = 600, PAD = GROUND_W / 2;
+const GROUND = sprite(GROUND_W, 64, (x, y) => {
+  const far = 24 - noise(x / 19, 1, 201) * 15 - noise(x / 6, 2, 201) * 3;
+  const hill = 34 - noise(x / 14, 3, 202) * 9, flat = Math.abs(x - PAD) < 46;
+  const near = flat ? 40 : 40 - noise(x / 10, 4, 203) * 5;
+  // the pad and its service tower
+  if (y >= 38 && y < 41 && Math.abs(x - PAD) <= 13) return rgb(y === 38 ? "#dfe5f2" : "#8d97b3");
+  if (y >= 40 && y < 43 && Math.abs(x - PAD) <= 17) return rgb(y === 40 ? "#b4bdd4" : "#6a7492");
+  const tx = x - (PAD - 14);
+  if (tx >= 0 && tx <= 4 && y >= 9 && y < 40) {
+    if (tx === 0 || tx === 4 || y === 9) return rgb("#d8345f");
+    return (y - tx) % 5 === 0 || (y + tx) % 5 === 0 ? rgb("#8e2448") : null;
+  }
+  if ((y === 16 || y === 26) && tx > 4 && tx < 8) return rgb("#8d97b3");
+  // small buildings and trees
+  const bx = x - (PAD + 24);
+  if (bx >= 0 && bx < 15 && y >= 33 && y < 41) return y === 33 ? rgb("#ff7d9c") : (bx % 4 === 2 && y > 35 && y < 38) ? rgb("#ffe38a") : rgb(bx > 10 ? "#a9b6d2" : "#dde5f5");
+  for (let i = Math.floor(x / 9) - 1; i <= Math.floor(x / 9) + 1; i++) {
+    const cx = i * 9 + 4 + Math.floor(rand(i, 211) * 5), base = 43 - Math.floor(rand(i, 212) * 3), tall = 7 + Math.floor(rand(i, 213) * 5);
+    if (Math.abs(cx - PAD) < 48 || rand(i, 214) < .25) continue;
+    const up = base - y;
+    if (up >= 0 && up < tall && Math.abs(x - cx) <= Math.floor((tall - up) / 2.6)) return rgb(x < cx ? "#2f8a55" : "#1d6847");
+  }
+  if (y >= near) return y === Math.ceil(near) ? rgb("#8fe07a") : shade(ramp("#1c5a45", "#2a7a4c", "#43a058", "#62c065"), clamp(1 - (y - near) / 20), x, y);
+  if (y >= hill) return shade(ramp("#2d7f6a", "#3f9c74", "#5cb880"), clamp(1 - (y - hill) / 14), x, y);
+  return y >= far ? shade(ramp("#5b9fc4", "#79b8d6", "#97cde4"), clamp(1 - (y - far) / 22), x, y) : null;
+});
+
+// ---------------------------------------------------------------- the colour of the sky
+const SKY = [[-200, "#b9e6f7"], [60, "#a5dcf3"], [130, "#5fb0e2"], [230, "#2f6fb8"], [340, "#1b3c7c"], [470, "#0f1d4a"],
+  [places[2].y - 180, "#0a1030"], [places[2].y + 200, "#0b0e2a"], [places[3].y, "#2a1026"], [places[3].y + 260, "#160d22"],
+  [places[4].y, "#2b1a20"], [places[5].y, "#241d1c"], [places[6].y, "#0a1a4a"], [places[6].y + 330, "#080c22"],
+  [places[7].y, "#2f0c1c"], [places[7].y + 300, "#130b26"], [places[8].y, "#2b170f"], [places[8].y + 320, "#0d0a24"],
+  [places[9].y, "#1c1048"], [places[9].y + 330, "#07061a"], [places[10].y - 150, "#1a0828"], [places[10].y + 100, "#3a0d44"],
+].map(([y, c]) => [y, rgb(c)]);
+function skyAt(y) {
+  let i = 0;
+  while (i < SKY.length - 2 && SKY[i + 1][0] <= y) i++;
+  const [ya, a] = SKY[i], [yb, b] = SKY[i + 1], t = clamp((y - ya) / (yb - ya));
+  return a.map((v, k) => mix(v, b[k], t));
+}
+const skyTile = document.createElement("canvas");
+skyTile.width = 4;
+function drawSky() {
+  const rows = Math.ceil(H / PX) + 2, top = Math.ceil((cam + H) / PX);
+  if (skyTile.height !== rows) skyTile.height = rows;
+  repaint(skyTile, (x, r) => skyAt((top - r) * PX).map(v => Math.floor(v / 9 + dither(x, top - r)) * 9));
+  const y = H - (top * PX - cam);
+  for (let x = 0; x < W; x += 4 * PX) g.drawImage(skyTile, x, Math.round(y), 4 * PX, rows * PX);
+}
+
+// ---------------------------------------------------------------- drawing the world
+const view = document.getElementById("view"), g = view.getContext("2d");
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;   // then only the flight itself moves
+let W = 0, H = 0, cam = 0, zoom = 1, seen = "";       // W and H are the window size in scene units
+const toScreen = y => H - (y - cam);
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const wide = view.clientWidth, tall = view.clientHeight;
+  zoom = Math.max(1, Math.floor(Math.min(wide / 960, tall / 600) * 2) / 2);   // chunkier pixels on big screens
+  W = wide / zoom; H = tall / zoom; seen = wide + "/" + tall;
+  view.width = Math.round(wide * dpr); view.height = Math.round(tall * dpr);
+  g.setTransform(view.width / W, 0, 0, view.height / H, 0, 0);
+  g.imageSmoothingEnabled = false;
+}
+function stamp(s, cx, cy, scale = PX) {  // draw a sprite centred on a point
+  const w = s.width * scale, h = s.height * scale;
+  if (cy + h / 2 < 0 || cy - h / 2 > H || cx + w / 2 < 0 || cx - w / 2 > W) return;
+  g.drawImage(s, Math.round(cx - w / 2), Math.round(cy - h / 2), w, h);
+}
+const visible = (y, margin) => { const s = toScreen(y); return s > -margin && s < H + margin; };
+
+function drawStars(t, speed) {
+  if (cam + H < 260) return;
+  const CELL = 58, tints = ["#ffffff", "#bcd4ff", "#ffe3c2", "#ffc4dc"];
+  [[.22, 2, .5], [.5, 2, .8], [.85, 3, 1]].forEach(([depth, size, bright], layer) => {
+    const base = cam * depth, stretch = Math.min(110, Math.abs(speed) * depth * .045);
+    for (let cy = Math.floor(base / CELL) - 1; cy <= (base + H) / CELL + 2; cy++)
+      for (let cx = 0; cx <= W / CELL; cx++) {
+        const a = rand(cx, cy, layer * 9 + 1), b = rand(cx, cy, layer * 9 + 2), c = rand(cx, cy, layer * 9 + 3);
+        if (c < .28) continue;
+        const x = Math.round((cx + a) * CELL), y = Math.round(H - ((cy + b) * CELL - base));
+        const show = smooth(260, 520, cam + H - y);
+        const twinkle = calm || c < .7 ? 1 : .55 + .45 * Math.sin(t * (1.5 + a * 3) + b * 6.28);
+        g.globalAlpha = show * bright * twinkle * (stretch > 6 ? .7 : 1);
+        g.fillStyle = tints[Math.floor(a * 97) % 4];
+        g.fillRect(x, y - stretch / 2, size, size + stretch);
+        if (c > .965 && stretch < 6) { g.fillRect(x - 4, y, 4 + size + 4, size); g.fillRect(x, y - 4, size, 4 + size + 4); }
+      }
+  });
+  g.globalAlpha = 1;
+}
+function drawFarThings(t) {
+  // Glowing clouds between the stars, moving slower than everything else
+  for (let y = places[6].y + 260, i = 0; y < places[9].y + 200; y += 330, i++) {
+    const depth = .6, sy = H / 2 - (y - (cam + H / 2)) * depth;
+    if (sy > -200 && sy < H + 200) {
+      g.globalAlpha = .75;
+      stamp(NEBULAE[i % 4], W * (i % 2 ? .24 : .78), sy);
+      g.globalAlpha = 1;
+    }
+  }
+  for (let y = places[9].y + 170, i = 0; y < places[10].y - 60; y += 74, i++) {
+    const sy = H / 2 - (y - (cam + H / 2)) * .75;
+    if (sy > -60 && sy < H + 60) stamp(farGalaxies[i % 3](0), W * (.08 + .8 * rand(i, 301)), sy, i % 4 ? 2 : 3);
+  }
+}
+function drawClouds(t) {
+  const drift = calm ? 0 : t * 5;
+  [[.16, 150, 0, .55], [.84, 118, 1, .5], [.5, 205, 2, .35], [.05, 262, 1, .7], [.93, 236, 0, .65], [.3, 330, 2, .9]].forEach(([x, y, kind, speed], i) => {
+    if (visible(y, 60)) {
+      g.globalAlpha = i > 4 ? .5 : .95;
+      stamp(CLOUDS[kind], mod(x * W + drift * speed + 140, W + 280) - 140, toScreen(y));
+      g.globalAlpha = 1;
+    }
+  });
+}
+function drawEdge(t) {                   // the oldest light there is, seen as a glowing wall
+  const from = places[last].y + 40, top = cam + H;
+  if (top < from) return;
+  const w = Math.ceil(W / PX), h = Math.ceil((top - from) / PX) + 1;
+  if (!drawEdge.c || drawEdge.key !== w + "/" + h || (!calm && t - drawEdge.t > .16)) {
+    const hot = ramp("#3b0f4e", "#7a1f6c", "#c93a78", "#ff7d6a", "#ffc46b", "#fff6d8");
+    drawEdge.c = sprite(w, h, (x, y) => {
+      const up = h - y, wx = x, wy = -up;
+      const n = clouds(wx / 9 + t * .12, wy / 7, 401) * .7 + clouds(wx / 3.5, wy / 3.5 - t * .2, 402) * .3;
+      return up / 46 + (n - .5) * .9 < dither(x, up) * .5 ? null : shade(hot, clamp(n * 1.25 - .18 + up / 260, 0, .99), x, up);
+    });
+    drawEdge.t = t; drawEdge.key = w + "/" + h;
+  }
+  g.drawImage(drawEdge.c, 0, Math.round(toScreen(from) - h * PX), w * PX, h * PX);
+}
+const SCENERY = [null,
+  (t, x, y) => stamp(STATION, x, y + (calm ? 0 : Math.sin(t * .7) * 4)), (t, x, y) => stamp(moon(t), x, y), (t, x, y) => stamp(mars(t), x, y),
+  (t, x, y) => stamp(jupiter(t), x, y), (t, x, y) => stamp(saturn(t), x, y), (t, x, y) => stamp(neptune(t), x, y),
+  (t, x, y) => stamp(redStar(t), x, y), (t, x, y) => stamp(blackHole(t), x, y), (t, x, y) => stamp(andromeda(t), x, y), null];
+
+function drawPlaces(t) {
+  places.forEach((p, i) => {
+    if (SCENERY[i] && visible(p.y + 50, 240)) {
+      const reach = clamp(W * .29, 118, 440);
+      SCENERY[i](t, W / 2 + (i % 2 ? 1 : -1) * reach, toScreen(p.y + 56));
+    }
+  });
+  // small visitors next to the facts about them
+  TRIP.facts.forEach(f => {
+    const art = { satellite: SATELLITE, telescope: TELESCOPE, probe: PROBE }[f.art];
+    if (art && visible(f.y, 60)) stamp(art, W / 2 + f.side * Math.max(100, W * .3), toScreen(f.y + 38) + (calm ? 0 : Math.sin(t + f.y) * 4), 3);
+    if (f.art === "asteroids" && visible(f.y, 260)) for (let i = 0; i < 26; i++) {
+      const x = mod(rand(i, 501) * (W + 120) + (calm ? 0 : t * (5 + rand(i, 502) * 12)), W + 120) - 60;
+      stamp(ROCKS[i % 4], x, toScreen(f.y + (rand(i, 503) - .5) * 230), i % 3 ? 3 : 4);
+    }
+  });
+}
+function drawLines(t, y) {               // place names, facts and the ruler on the right
+  const top = W < 760 ? hudBottom : 98, loud = 1 - quiet;
+  if (loud < .02) return;
+  g.globalAlpha = loud;
+  const right = W - 58, small = W < 520;
+  const ink = v => { const c = skyAt(v); return c[0] + c[1] * 1.6 + c[2] * .5 > 380 ? "#123c68" : "#a9b8e6"; };
+  const clear = s => smooth(top + 4, top + 28, s) * (1 - smooth(floor - 34, floor - 14, s));   // hide words behind the panels
+  TRIP.facts.forEach(f => {
+    const s = toScreen(f.y), show = clear(s) * (1 - title);   // none on the first page, to keep it clean
+    if (small || !visible(f.y, 30) || !show) return;   // phones have no room for these
+    const lines = wrap(f.text.toUpperCase(), 2, W / 2 - 136), colour = ink(f.y);
+    const left = f.side < 0, edge = left ? 14 : right - 8;
+    g.globalAlpha = loud * .6 * show; g.fillStyle = colour;
+    g.fillRect(left ? edge : edge - 18, Math.round(s) - 1, 18, 2);
+    g.globalAlpha = loud * show;
+    lines.forEach((line, k) => write(line, left ? edge + 28 : edge - 28, s - 7 + k * 18, 2, colour, { align: left ? "left" : "right", alpha: .85 }));
+  });
+  g.globalAlpha = loud;
+  places.forEach((p, i) => {
+    if (!i || !visible(p.y, 40)) return;
+    const s = Math.round(toScreen(p.y)), reached = y >= p.y - .5, colour = reached ? "#58e6ff" : "#dfe7ff";
+    const flash = clamp(1 - (t - (p.hit ?? -9)) / .9);
+    g.globalAlpha = loud * (reached ? .9 : .45); g.fillStyle = colour;
+    for (let x = 12; x < right - (small ? 0 : 26); x += 12) g.fillRect(x, s - 1, 7, 2);
+    if (flash > 0) { g.globalAlpha = loud * flash * .55; g.fillRect(0, s - 2 - flash * 9, W, 4 + flash * 18); }
+    // the name sits on the side without the planet
+    const onLeft = i % 2 === 1, room = W / 2 - 58 - (onLeft ? 0 : 44);
+    const lines = wrap(plain(p.name), 2, room), at = small ? s - 6 - lines.length * 18 : s + 10;
+    g.globalAlpha = loud * clear(at);
+    lines.forEach((line, k) => write(line, onLeft ? 14 : right - 8, at + k * 18, 2, colour, { align: onLeft ? "left" : "right", glow: reached ? 8 : 0 }));
+    g.globalAlpha = loud;
+  });
+  g.fillStyle = ink(cam + H / 2); g.globalAlpha = loud * .55;
+  g.fillRect(W - 16, 0, 2, H);
+  for (let k = Math.floor(cam / 40); k * 40 < cam + H; k++) if (k >= 0) g.fillRect(W - (k % 5 ? 24 : 32), Math.round(toScreen(k * 40)), k % 5 ? 8 : 16, 2);
+  g.globalAlpha = loud;
+  const you = Math.round(toScreen(y));
+  write("<", W - 30, you - 7, 2, "#ff5f8a", { glow: 8 });
+  if (!small) write("YOU", W - 38, you - 7, 2, "#ff5f8a", { align: "right", glow: 8 });
+  g.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------- sparks, smoke and confetti
+let bits = [];
+function puff(x, y, vx, vy, life, size, colours, fall = 0) {
+  if (bits.length < 420) bits.push({ x, y, vx, vy, life, age: 0, size, colours, fall });
+}
+function drawBits(dt) {
+  bits = bits.filter(b => (b.age += dt) < b.life);
+  for (const b of bits) {
+    b.x += b.vx * dt; b.y += b.vy * dt; b.vy -= b.fall * dt;
+    const k = b.age / b.life, size = Math.max(2, Math.round(b.size * (1 - k * .6) / 2) * 2);
+    g.globalAlpha = k > .7 ? .5 : 1;
+    g.fillStyle = b.colours[Math.min(b.colours.length - 1, Math.floor(k * b.colours.length))];
+    g.fillRect(Math.round((b.x - size / 2) / 2) * 2, Math.round((toScreen(b.y) - size / 2) / 2) * 2, size, size);
+  }
+  g.globalAlpha = 1;
+}
+const FIRE = ["#ffffff", "#ffe98a", "#ffb03c", "#ff5f4a", "#8a3a68", "#3a3560"], SMOKE = ["#ffffff", "#e6ecf6", "#c3cde0", "#a7b3cc"];
+function confetti(x, y) {
+  const colours = ["#58e6ff", "#ff5f8a", "#ffd45e", "#a98bff", "#7df0a8"];
+  for (let i = 0; i < 90; i++) {
+    const a = Math.random() * 6.28, v = 90 + Math.random() * 300;
+    puff(x, y, Math.cos(a) * v, Math.sin(a) * v + 110, .9 + Math.random() * 1.1, 6 + Math.random() * 4, [colours[i % 5]], 260);
+  }
+}
+function drawRocket(t, y, power, shake) {
+  const cx = W / 2 + (shake ? Math.round((Math.random() - .5) * shake) : 0), base = toScreen(y);
+  if (power > .02) {
+    const len = (3 + power * 13) * (.8 + (calm ? .2 : Math.random() * .4));
+    for (let r = 0; r < len; r++) {
+      const k = r / len, half = Math.round((1 - k * k) * (1.2 + power * 1.3));
+      g.fillStyle = k < .3 ? "#fff6d0" : k < .55 ? "#ffe98a" : k < .8 ? "#ffa53c" : "#ff5470";
+      g.fillRect(Math.round(cx) - half * PX - 2, Math.round(base) + r * PX, (half * 2 + 1) * PX, PX);
+    }
+    g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = .1 + power * .12;
+    const glow = g.createRadialGradient(cx, base + 14, 4, cx, base + 14, 60 + power * 90);
+    glow.addColorStop(0, "#ffb060"); glow.addColorStop(1, "rgba(255,120,60,0)");
+    g.fillStyle = glow; g.fillRect(cx - 160, base - 150, 320, 330); g.restore();
+  }
+  g.drawImage(ROCKET, Math.round(cx - ROCKET.width * PX / 2), Math.round(base) - ROCKET.height * PX, ROCKET.width * PX, ROCKET.height * PX);
+}
+
+// ---------------------------------------------------------------- the numbers on top
+// quiet goes from 0 to 1 when the person starts talking to the coach. The big numbers slide
+// away and leave one faint line, so the task gets the attention.
+let hudBottom = 94, quiet = 0, quietGoal = 0;
+function panel(x, y, w, h) {            // a dark box with stepped corners
+  g.fillStyle = "#0c1330";
+  g.fillRect(x + 8, y, w - 16, h); g.fillRect(x, y + 8, w, h - 16); g.fillRect(x + 4, y + 4, w - 8, h - 8);
+}
+function drawNumbers(y, fuel) {
+  const [number, unit] = distanceWords(kmAt(y));
+  const shortUnit = W < 520 ? unit.replace("LIGHT-YEARS", "LY") : unit;
+  if (quiet > .02) {
+    write(`${number} ${shortUnit}`, 20, 18, 2, "#a9b8e6", { alpha: quiet * .55 });
+    write(`${Math.round(fuel)} FUEL`, W - 24, 18, 2, "#a9b8e6", { align: "right", alpha: quiet * .55 });
+  }
+  g.save();
+  g.globalAlpha = 1 - quiet; g.translate(0, -50 * quiet);
+  const wide = Math.max(textWidth(number, 3), textWidth(shortUnit, 2), textWidth("FROM EARTH", 2)) + 28;
+  panel(16, 16, wide, 78);
+  write("FROM EARTH", 30, 26, 2, "#7f90c8");
+  write(number, 30, 45, 3, "#58e6ff", { glow: 9 });
+  write(shortUnit, 30, 72, 2, "#58e6ff");
+  const f = String(Math.round(fuel)), fw = Math.max(textWidth(f, 3), textWidth("FUEL", 2)) + 28;
+  panel(W - fw - 42, 16, fw, 58);
+  write("FUEL", W - 56, 26, 2, "#7f90c8", { align: "right" });
+  write(f, W - 56, 45, 3, "#ff5f8a", { align: "right", glow: 9 });
+
+  // The next stop goes in the middle, or underneath if there is no room
+  const here = legOf("y", y + .5), next = places[here + 1];
+  const goal = next ? `NEXT: ${plain(next.name)}` : "YOU REACHED THE EDGE!";
+  const more = next ? `${Math.max(1, Math.ceil(next.fuel - fuel))} FUEL TO GO` : "NOBODY CAN SEE FURTHER";
+  const middle = textWidth(goal, 2) + 36 <= W - 2 * Math.max(wide + 32, fw + 58);
+  const lines = [...(middle ? [goal] : wrap(goal, 2, W - 90)), more], top = middle ? 16 : 104;
+  const squares = places.length * 14 - 4, bw = Math.max(squares, ...lines.map(l => textWidth(l, 2))) + 36, bh = 28 + lines.length * 19;
+  panel(Math.round((W - bw) / 2), top, bw, bh);
+  places.forEach((p, i) => {
+    g.fillStyle = i < here ? "#2f9fbd" : i === here ? "#ff5f8a" : "#28345f";
+    g.fillRect(Math.round(W / 2 - squares / 2) + i * 14, top + 10, 10, 8);
+  });
+  lines.forEach((l, k) => write(l, W / 2, top + 26 + k * 19, 2, k === lines.length - 1 ? "#ffd45e" : "#eef3ff", { align: "center" }));
+  g.restore();
+  hudBottom = mix(Math.max(94, top + bh), 36, quiet);
+}
+function drawTitle(show) {              // the app's name, on the first page only
+  if (show < .02) return;
+  const s = W < 520 ? 5 : 8, y = hudBottom + (W < 520 ? 18 : 30) - (1 - show) * 30;
+  write("JUST START", W / 2 - s / 2, y, s, "#ff5f8a", { align: "center", alpha: show });
+  write("JUST START", W / 2 + s / 2, y, s, "#58e6ff", { align: "center", alpha: show });
+  write("JUST START", W / 2, y, s, "#ffffff", { align: "center", alpha: show });
+}
+
+// ---------------------------------------------------------------- what the app tells us
+// rocket.py writes today's fuel into the page. We check it a few times a second, so this
+// scene never has to reload: when the fuel goes up, the rocket flies on from where it is.
+let toFuel = null, fromFuel = 0, from = 0, to = 0, begin = 0, travel = 0, finished = true, wasY = 0;
+let lastTalk = -1e9, showUntil = 0, titleGoal = 0, title = 0, floorGoal = 0, floor = 0;   // floor is the top edge of the coach's panel
+function look() {
+  const note = parent.document.querySelector(".trip"), box = parent.document.querySelector(".st-key-panel");
+  if (!note || !W) return;
+  const fuel = Number(note.dataset.fuel), firstPage = note.dataset.title === "1";
+  floorGoal = box ? clamp(box.getBoundingClientRect().top / zoom, H * .4, H) : H;
+  // Talking means the text box is in use, the microphone is recording or the coach is thinking
+  const words = box && box.querySelector("textarea");
+  if (words && (words.value !== "" || words === parent.document.activeElement)
+    || box && box.querySelector('[data-testid="stChatInputCancelButton"], [data-testid="stSpinner"]')) lastTalk = performance.now();
+  const talking = performance.now() - lastTalk < 1500;   // a short wait, so nothing flickers
+  titleGoal = firstPage && !talking ? 1 : 0;
+  // A flight brings the numbers back, until a few seconds after the rocket arrives
+  quietGoal = !titleGoal && finished && performance.now() > showUntil ? 1 : 0;
+  if (toFuel === null) { floor = floorGoal; title = titleGoal; quiet = quietGoal; }
+  if (fuel !== toFuel) launch(fuel);
+  if (floor !== floorGoal || title !== titleGoal || quiet !== quietGoal) wake();
+}
+function launch(fuel) {
+  const fly = toFuel !== null && fuel > toFuel;   // on the first look, or on a new day, just appear there
+  fromFuel = fly ? shownFuel : fuel; toFuel = fuel;
+  to = heightAt(fuel); from = fly ? wasY : to;
+  if (!fly) wasY = to;
+  travel = clamp(1.9 + (to - from) / 620, 2.2, 7);
+  begin = clock + .25; finished = !fly;
+  if (fly) quietGoal = 0;
+  const [n, u] = distanceWords(kmAt(to));
+  view.setAttribute("aria-label", `Rocket trip: ${n} ${u.toLowerCase()} from Earth, with ${fuel} fuel today.`);
+  wake();
+}
+
+// ---------------------------------------------------------------- the flight
+const IGNITE = .75, glide = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+let clock = 0, before = 0, spark = 0, shownFuel = 0, asleep = true;
+function wake() { if (asleep) { asleep = false; requestAnimationFrame(frame); } }
+
+function frame(ms) {
+  const dt = clamp((ms - before) / 1000 || 0, 0, .1);
+  before = ms; clock += dt;
+  if (seen !== view.clientWidth + "/" + view.clientHeight) resize();
+  const ease = (v, goal) => Math.abs(goal - v) < .005 ? goal : mix(v, goal, Math.min(1, dt * 4));
+  floor = ease(floor, floorGoal); title = ease(title, titleGoal); quiet = ease(quiet, quietGoal);
+
+  const since = clock - begin, k = clamp((since - IGNITE) / (travel || 1));
+  const y = finished ? to : mix(from, to, glide(k)), speed = dt ? (y - wasY) / dt : 0;
+  if (!finished) places.forEach((p, i) => { if (i && wasY < p.y - .5 && y >= p.y - .5) p.hit = clock; });
+  wasY = y;
+  shownFuel = finished ? toFuel : mix(fromFuel, toFuel, glide(k));
+  const landed = y < 1, igniting = !finished && since < IGNITE, heat = clamp(since / IGNITE);
+  const power = igniting ? Math.max(landed ? 0 : .06, heat * .8) : !finished ? clamp(.35 + speed / 700) : landed ? 0 : .06;
+  const shake = calm || finished ? 0 : igniting ? 5 * heat : clamp(speed / 500) * 4;
+
+  // Keep the rocket in the middle of the space between the numbers and the coach's panel
+  const base = Math.min((hudBottom + title * 60 + floor) / 2 + 52, floor - 30);
+  cam = Math.max(floor - 44 - H, y - (H - base));
+  g.globalAlpha = 1;
+  drawSky();
+  drawStars(clock, speed);
+  drawFarThings(clock);
+  if (cam < 420) {
+    g.globalAlpha = 1 - smooth(300, 440, y);
+    stamp(SUN, W * .74, H - (250 - cam) * .92);
+    g.globalAlpha = 1;
+    drawClouds(clock);
+  }
+  drawEdge(clock);
+  drawPlaces(clock);
+  if (cam < 170) {
+    const top = Math.round(toScreen(0) - 38 * PX), bottom = top + GROUND.height * PX;
+    g.drawImage(GROUND, Math.round(W / 2 - (PAD + .5) * PX), top, GROUND.width * PX, GROUND.height * PX);
+    g.fillStyle = "#1c5a45"; g.fillRect(0, bottom, W, Math.max(0, H - bottom));
+  }
+  drawLines(clock, y);
+
+  if (power > .2) for (spark += dt * (60 + power * 120); spark > 1; spark--) {
+    const side = (Math.random() - .5) * 14;
+    puff(W / 2 + side, y - 14, side * 5, speed * .55 - 130 - Math.random() * 120, .35 + Math.random() * .5, 10, FIRE);
+    if (y < 130) puff(W / 2 + side, 2 + Math.random() * 5, (Math.random() - .5) * 420, 12 + Math.random() * 34, .8 + Math.random() * 1.1, 18, SMOKE);
+  }
+  drawBits(dt);
+  const bob = finished && !landed && !calm ? Math.sin(clock * 1.6) * 3 : 0;
+  drawRocket(clock, y + bob, power, shake);
+  drawNumbers(y, shownFuel);
+  drawTitle(title);
+
+  if (!finished && k >= 1) {
+    finished = true; showUntil = performance.now() + 3500;
+    // celebrate a new place or a whole finished task
+    if (legOf("fuel", toFuel) > legOf("fuel", fromFuel) || toFuel - fromFuel >= TRIP.big) confetti(W / 2, y + 60);
+  }
+  // With reduced motion there is nothing left to animate once the rocket has arrived
+  const settled = floor === floorGoal && title === titleGoal && quiet === quietGoal;
+  if (calm && finished && settled && !bits.length) { asleep = true; return; }
+  requestAnimationFrame(frame);
+}
+resize();
+look();
+setInterval(look, 200);
+addEventListener("resize", () => { resize(); look(); wake(); });
+</script>

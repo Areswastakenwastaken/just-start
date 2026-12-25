@@ -1,0 +1,56 @@
+/* The rocket trip fills the window. The coach's panel and language menu float on top. */
+
+[data-testid="stHeader"] { display: none; }
+
+[data-testid="stIFrame"] {
+  position: fixed; inset: 0; z-index: 0;
+  width: 100vw !important; height: 100vh !important; border: 0;
+}
+
+/* The coach's panel, with the same stepped corners as the numbers in the scene */
+.st-key-panel {
+  position: fixed; z-index: 2; bottom: 32px; left: 0; right: 0; margin: 0 auto;
+  width: min(620px, calc(100vw - 32px)) !important;
+  max-height: 58vh; overflow-y: auto;
+  padding: 22px 24px; gap: 14px;
+  background: #0c1330;
+  clip-path: polygon(0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0,
+    calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px,
+    100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px),
+    calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%,
+    8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px));
+}
+.st-key-panel h3 { padding: 0 0 10px; font-size: 1.15rem; line-height: 1.5; font-weight: 500; text-align: center; }
+.st-key-panel [data-testid="stCaptionContainer"] { text-align: center; }
+.st-key-panel audio { height: 32px; color-scheme: dark; opacity: .7; }
+
+/* The timer */
+.st-key-panel [data-testid="stMetric"] { text-align: center; }
+.st-key-panel [data-testid="stMetricValue"] {
+  font-size: 3rem; line-height: 1.1; color: #58e6ff; text-shadow: 0 0 14px #58e6ff88;
+}
+
+/* Buttons are plain words */
+.st-key-panel .stButton button { min-height: 1.9rem; padding: 0; }
+.st-key-panel .stButton button p { font-size: .82rem; }
+.st-key-panel [data-testid="stHorizontalBlock"] { gap: 6px; }
+
+/* The language menu sits quietly in the corner */
+.st-key-language {
+  position: fixed; z-index: 3; left: 20px; bottom: 32px; width: 170px !important;
+  transition: opacity .6s;
+}
+/* It fades back too, once the person is talking to the coach */
+.stApp:has(.trip[data-title="0"], .st-key-panel textarea:focus) .st-key-language:not(:hover, :focus-within) { opacity: .4; }
+
+@media (max-width: 600px) {  /* phones: keep the panel short so the rocket stays in view */
+  .st-key-panel { padding: 16px 18px; gap: 8px; }
+  .st-key-panel h3 { font-size: 1rem; padding-bottom: 4px; }
+  .st-key-panel [data-testid="stCaptionContainer"] p { font-size: .72rem; }
+}
+
+@media (max-width: 1060px) {  /* no room beside the panel, so the menu goes underneath */
+  .st-key-panel { bottom: 76px; }
+  .st-key-language { left: 0; right: 0; margin: 0 auto; bottom: 16px; }
+  .st-key-language label { display: none; }
+}

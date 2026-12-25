@@ -7,8 +7,11 @@ from sarvamai import SarvamAI
 MOCK = os.getenv("MOCK") == "1"  # MOCK=1 runs the app without using any credits
 
 # Bulbul v3 speaks these languages. For others the app shows text only.
-SPEAKABLE = {"bn-IN", "en-IN", "gu-IN", "hi-IN", "kn-IN", "ml-IN",
-             "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
+LANGUAGES = {
+    "English": "en-IN", "Hindi": "hi-IN", "Bengali": "bn-IN", "Gujarati": "gu-IN",
+    "Kannada": "kn-IN", "Malayalam": "ml-IN", "Marathi": "mr-IN", "Odia": "od-IN",
+    "Punjabi": "pa-IN", "Tamil": "ta-IN", "Telugu": "te-IN",
+}
 
 
 def get_client():
@@ -29,7 +32,7 @@ def listen(wav_bytes):
 
 def speak(text, language):
     """Text in, WAV bytes out. Returns None if there is nothing to play."""
-    if MOCK or language not in SPEAKABLE:
+    if MOCK or language not in LANGUAGES.values():
         return None
     result = get_client().text_to_speech.convert(
         text=text[:2500],
@@ -38,3 +41,17 @@ def speak(text, language):
         speaker="shubh",  # TODO: try other voices
     )
     return base64.b64decode(result.audios[0])
+
+
+def translate(text, language_name):
+    """Put a line the coach already said into another language."""
+    if MOCK:
+        return f"[{language_name}] {text}"
+    result = get_client().text.translate(
+        input=text[:1000],  # the most this model accepts
+        source_language_code="auto",
+        target_language_code=LANGUAGES[language_name],
+        model="mayura:v1",
+        mode="modern-colloquial",  # everyday speech, not formal
+    )
+    return result.translated_text

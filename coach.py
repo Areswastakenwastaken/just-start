@@ -4,8 +4,7 @@ from voice import MOCK, get_client
 STYLE = (
     "You are a coach who helps someone START a task they are avoiding. Never "
     "lecture, insult, shame or threaten them. If they sound unwell or truly upset, "
-    "be gentle whatever tone you are given. Reply in the same language or language mix the "
-    "user used. Your reply is read aloud, so use plain sentences: no lists, "
+    "be gentle whatever tone you are given. Your reply is read aloud, so use plain sentences: no lists, "
     "emojis, markdown or blanks in brackets."
 )
 
@@ -27,13 +26,18 @@ TIP = (
 )
 
 
-def ask_llm(instruction, user_text, max_words=35, strictness=0):
+def ask_llm(instruction, user_text, max_words=35, strictness=0, language=None):
+    if language:
+        language_rule = (f"Reply only in {language}, in its usual script, even if the "
+                         "user wrote in another language. Common English words are fine.")
+    else:
+        language_rule = "Reply in the same language or language mix the user used."
     reply = get_client().chat.completions_v2(
         model="sarvam-105b",
         messages=[
             {"role": "system", "content":
                 f"{STYLE} Use at most {max_words} words.\n\n{TONES[strictness]}\n\n"
-                f"{instruction}"},
+                f"{instruction}\n\n{language_rule}"},
             {"role": "user", "content": user_text},
         ],
         reasoning_effort="low",
@@ -133,7 +137,7 @@ def new_strictness(strictness, result):
     return strictness  # asking for help is fine, so nothing changes
 
 
-def ask_blocker(task, strictness=0):
+def ask_blocker(task, strictness=0, language=None):
     """Step 2: one question that finds out why they are stuck."""
     if MOCK:
         back = f"(Strictness {strictness}) Back to your task. " if strictness else ""
@@ -146,7 +150,8 @@ def ask_blocker(task, strictness=0):
     if strictness:
         instruction += (" You already asked this and they changed the subject. Say so, "
                         "then ask again.")
-    return ask_llm(instruction, f"What I'm avoiding: {task}", strictness=strictness)
+    return ask_llm(instruction, f"What I'm avoiding: {task}", strictness=strictness,
+                   language=language)
 
 
 def find_repeat(blocker, past_excuses):
@@ -170,7 +175,7 @@ def find_repeat(blocker, past_excuses):
     return past_excuses[int(choice.removeprefix("past_"))]
 
 
-def first_step(task, blocker, times=1, strictness=0):
+def first_step(task, blocker, times=1, strictness=0, language=None):
     """Step 3: one tiny action and a tip. Teases them from the third repeat."""
     if MOCK:
         tease = f"That's excuse number {times} of the same kind! " if times >= 3 else ""
@@ -186,10 +191,10 @@ def first_step(task, blocker, times=1, strictness=0):
             f"them kindly about it: say the number {times} and name the excuse."
         )
     return ask_llm(instruction, f"What I'm avoiding: {task}\nWhy I'm stuck: {blocker}",
-                   max_words=60, strictness=strictness)
+                   max_words=60, strictness=strictness, language=language)
 
 
-def ask_progress(task, step, strictness=0):
+def ask_progress(task, step, strictness=0, language=None):
     """Step 4a: when the timer ends, ask what they got done."""
     simple_question = "Time's up! What did you get done?"
     if MOCK:
@@ -200,7 +205,7 @@ def ask_progress(task, step, strictness=0):
             "find out what they got done. Do not assume they did it, and do not "
             "give a next step yet.",
             f"What I'm avoiding: {task}\nThe step you gave me: {step}",
-            strictness=strictness,
+            strictness=strictness, language=language,
         )
     except Exception as error:
         # Without a question the user would be stuck, so use the simple one.
@@ -208,7 +213,7 @@ def ask_progress(task, step, strictness=0):
         return simple_question
 
 
-def check_in(task, blocker, step, what_they_did, strictness=0):
+def check_in(task, blocker, step, what_they_did, strictness=0, language=None):
     """Step 4b: give the next step, or shrink the last one if they didn't do it."""
     if MOCK:
         if strictness:
@@ -221,9 +226,9 @@ def check_in(task, blocker, step, what_they_did, strictness=0):
         "not, or only did part of it, give a much SMALLER version of the same step. "
         "If they changed the subject, do not go along with it: bring them straight "
         "back to the step. If they are ill or very upset, show you care and say resting "
-        "is fine; offer the step only for when they feel better. If they asked something or said where they got stuck, help "
-        "with that first. It must fit in 5 minutes. End by telling them to go." + TIP,
+        "is fine; offer the step only for when they feel better. If they asked "
+        "something or said where they got stuck, help with that first. It must fit in 5 minutes. End by telling them to go." + TIP,
         f"What I'm avoiding: {task}\nWhy I'm stuck: {blocker}\n"
         f"The step you gave me: {step}\nWhat I got done: {what_they_did}",
-        max_words=60, strictness=strictness,
+        max_words=60, strictness=strictness, language=language,
     )

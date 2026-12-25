@@ -21,7 +21,10 @@ Restart the app after you change `.env`.
 | `voice.py` | Speech in and out | Choose a voice, test mixed-language speech |
 | `coach.py` | What the coach says | Tune the prompts |
 | `app.py` | Page, timer and check-in | Polish the page |
-| `store.py` | Saved history, counts excuses | Separate history for each user |
+| `store.py` | Saved history, excuse counts and points | Separate history for each user |
+| `rocket.py` | Rocket trip powered by today's points | Add more facts |
+| `trip.html` | Draws the trip as pixel art | Add sound effects |
+| `style.css` | Full-window layout and the coach's panel | Polish the look |
 
 ## Sarvam products used
 
@@ -30,9 +33,12 @@ Restart the app after you change `.env`.
 - Sarvam Prism: spots repeated excuses, judges whether you did the step and notices
   when you change the subject, which makes the coach stricter
 - Bulbul v3: speaks the reply
+- Mayura: repeats the current line when you switch the coach's language
 
 ## Known limits
 
+- Points rely on people being honest about what they did.
+- Distances on the rocket trip are rough averages.
 - Recordings must be under 30 seconds.
 - History is one file shared by everyone using the app, and a hosted copy may
   lose it on restart. Give each user their own history before sharing it widely.
