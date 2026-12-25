@@ -1,6 +1,7 @@
 """PERSON 3: the web page and timer. Run with: streamlit run app.py"""
 import os
 import time
+from html import escape
 from pathlib import Path
 
 import streamlit as st
@@ -84,10 +85,18 @@ def switch_language():
         st.warning(f"I couldn't repeat that in {chosen}, but my next reply will be.")
 
 
-def show_coach():
-    st.subheader(s.line, anchor=False)
+def show_line(text, note=""):
+    """Put a line in the middle of the screen. The words float in one after another."""
+    words = " ".join(f'<span style="animation-delay:{i * 0.07:.2f}s">{escape(word)}</span>'
+                     for i, word in enumerate(text.split()))
+    size = "long" if len(text) > 150 else "short"
+    middle.html(f'<p class="note">{escape(note)}</p><p class="line {size}">{words}</p>')
+
+
+def show_coach(note=""):
+    show_line(s.line, note)
     if s.audio:
-        st.audio(s.audio, format="audio/wav", autoplay=True)
+        replay.audio(s.audio, format="audio/wav", autoplay=True)
 
 
 @st.fragment(run_every=1)
@@ -138,7 +147,10 @@ def finish(started, finished=False):
     st.rerun()
 
 
-# Everything the coach says and asks goes in one small panel over the rocket trip
+# The coach's words go in the middle, and the controls in one small panel underneath.
+# The bar for hearing the line again sits in the bottom right corner.
+middle = st.container(key="coach")
+replay = st.container(key="replay")
 with st.container(key="panel"):
     try:
         if s.get("line") and chosen and chosen != s.line_language:
@@ -146,7 +158,7 @@ with st.container(key="panel"):
                 switch_language()
 
         if s.stage == "task":
-            st.subheader("What are you avoiding right now?", anchor=False)
+            show_line("What are you avoiding right now?")
             answer = get_answer()
             if answer:
                 with st.spinner("Thinking..."):
@@ -175,6 +187,9 @@ with st.container(key="panel"):
 
         elif s.stage == "timer":
             show_coach()
+            gone = TIMER_SECONDS - (s.ends_at - time.time())
+            st.html(f'<i class="fuse" style="animation-duration:{TIMER_SECONDS}s;'
+                    f'animation-delay:-{gone:.1f}s"></i>')  # the line that burns down
             show_timer()
             if st.button("I'm done early", type="tertiary", width="stretch"):
                 end_timer()
@@ -185,8 +200,7 @@ with st.container(key="panel"):
                 with st.spinner("Time's up..."):
                     coach_says(coach.ask_progress(s.task, s.step, s.strictness,
                                                   chosen))
-            st.caption(f"Your step was: {s.step}")
-            show_coach()
+            show_coach(note=f"Your step was: {s.step}")
             answer = get_answer()
             if answer:
                 with st.spinner("Finding your next step..."):
