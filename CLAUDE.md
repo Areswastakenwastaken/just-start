@@ -1,0 +1,58 @@
+# Just Start: project context
+
+A voice coach that talks people into STARTING a task they are avoiding.
+Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of four.
+
+## Hackathon facts
+
+- Runs 12 AM IST Dec 25 to 12 AM IST Dec 30, 2026. Dec 29 is the last full day.
+- Must use at least one Sarvam AI product. The app itself must run on Sarvam models.
+- Judges' review is 90% of the score. The live leaderboard is 10% (public repo,
+  daily commits, Sarvam products used, social posts).
+- Final submission details are shared on the hackathon Discord.
+
+## How the app should work
+
+1. The user says what they are avoiding, in any language mix. (built)
+2. The coach asks one question to find the blocker: too big, unclear, boring, or
+   afraid of doing it badly. (built)
+3. It gives one tiny first step and starts a 5-minute timer. (built)
+4. When the timer ends, it asks aloud what got done, then gives the next step or
+   shrinks the last one. (TODO)
+5. It remembers excuses: "third time you've said you'll do it after dinner." (TODO)
+
+Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
+
+## Files
+
+- `voice.py`: speech in and out
+- `coach.py`: prompts and coach replies
+- `app.py`: Streamlit page, timer and stages (task -> blocker -> timer -> done)
+- `store.py`: history in a JSON file
+
+Each teammate mostly owns one file. Keep changes inside the file being worked on
+and say so if another file has to change.
+
+## Sarvam SDK notes (checked against sarvamai 0.1.52)
+
+- Speech to text: `saaras:v4`, clips under 30 seconds.
+- Chat: `client.chat.completions_v2`, model `sarvam-105b`. Reasoning tokens count
+  towards `max_tokens`, so a low limit can return empty content.
+- Text to speech: `bulbul:v3`. The parameter is `language_code`, NOT
+  `target_language_code`. Max 2,500 characters, 11 languages.
+- Possible later addition: Prism (`client.decisions.create`, model `sarvam-prism`)
+  to classify the blocker with a `choice` question.
+- Docs: https://docs.sarvam.ai/llms.txt
+
+## Status
+
+- Full flow tested with typed input and canned replies (`MOCK=1`).
+- Not yet tested with a real API key, real Sarvam replies or a real microphone.
+
+## Working rules
+
+- Never open, print or commit `.env`. The repo is public.
+- Test with `MOCK=1` and `TIMER_SECONDS=10` first to save credits.
+- Make one small change at a time, and explain it in simple terms. The team knows
+  basic Python and must be able to explain the code to judges.
+- Out of scope: logins, calendar sync, a mobile app.
