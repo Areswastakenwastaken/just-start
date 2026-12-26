@@ -36,7 +36,7 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `5a1c4ee` | 26 Dec, 20:00 | Struggling is not an excuse: the coach solves the problem first, then returns to the same step. New "I'm stuck" button. Waits and retries when Sarvam is busy | `coach.py`, `app.py`, `store.py` |
 | `8a19e9c` | 26 Dec, 20:38 | Job application page, added by a teammate (debeloper2006): drafts an email from a CV and a job post. Runs separately with `streamlit run jobs.py` | `jobs.py` (new) |
 | `0953a62` | 26 Dec, 22:24 | Honest CV advice, more notes with the worst first, checks retry instead of failing, questions get answered first, newer copies of a file are checked by themselves. Separate checks for meaning and for grammar, and a numbered notes list | `coach.py`, `app.py`, `style.css` |
-| next | 26 Dec | "Say it instead of typing": say a draft out loud and get tidy text (Sarvam Dictate). New README with pictures | `voice.py`, `app.py`, `style.css`, `README.md`, `docs/` (new) |
+| `1d7a17a` | 26 Dec, 22:42 | "Say it instead of typing": say a draft out loud and get tidy text (Sarvam Dictate). New README with pictures | `voice.py`, `app.py`, `style.css`, `README.md`, `docs/` (new) |
 
 Things to know before going back:
 
