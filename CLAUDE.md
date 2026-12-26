@@ -31,7 +31,9 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
 8. A menu sets the coach's language at any time: 11 languages, or "Same as me".
    Switching repeats the current line in the new language. (built)
 9. Points are rocket fuel: 5 for each step done, 35 for finishing the whole task. The
-   rocket flies from Earth to the edge of the universe and resets every day. Two
+   rocket flies from Earth to the edge of the universe and resets every day. The first
+   stops are two steps apart: Everest (10 fuel), the ionosphere (20), the Space Station (30)
+   and the Moon (40). Two
    typical tasks reach Mars; the edge takes 1,600 fuel, over 20 tasks. (built)
 10. The answer box takes a file. Before the timer it is reference material, such as an
    assignment sheet. At the check-in it is the user's work: the coach judges the step by

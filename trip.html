@@ -49,6 +49,7 @@ const shade = (colours, v, x, y, spread = .9) =>
 const places = TRIP.places, last = places.length - 1;
 const LIGHT_YEAR = 9.46e12;
 places.forEach((p, i) => p.y = i ? places[i - 1].y + 480 + (p.fuel - places[i - 1].fuel) * .8 : 0);
+const heightOf = name => places.find(p => p.name.includes(name)).y;
 const legOf = (key, v) => { let i = 0; while (i < last && places[i + 1][key] <= v) i++; return i; };
 
 function heightAt(fuel) {               // fuel -> height in the drawn world
@@ -72,7 +73,7 @@ function distanceWords(km) {            // [number, unit]
   let n = km, unit = "KM", size = "";
   if (km >= LIGHT_YEAR / 10) { n = km / LIGHT_YEAR; unit = "LIGHT-YEARS"; }
   if (n >= 1e9) { n /= 1e9; size = "BILLION "; } else if (n >= 1e6) { n /= 1e6; size = "MILLION "; }
-  const digits = n < 100 && (size || unit !== "KM") ? 1 : 0;
+  const digits = n < 100 && (size || unit !== "KM" || n < 10) ? 1 : 0;
   const number = n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return [number.replace(/\.0$/, ""), size + unit];
 }
@@ -323,6 +324,29 @@ const NEBULAE = [
   nebula(103, ramp("#4a1e30", "#94402e", "#d88a3e", "#ffe09a")), nebula(104, ramp("#231a66", "#4a32a8", "#8460e0", "#d0b0ff")),
 ];
 
+// Mount Everest and its neighbours stand on the ground behind the launch site, so the
+// drawing is as tall as the stop is high.
+const PEAKS = [[94, 0, 1.5, 1.38], [134, 47, 1.25, 1.6], [52, 56, 1.5, 1.2], [108, 84, .9, .85]];   // x, top, left slope, right slope
+const EVEREST = sprite(192, Math.round(places[1].y / PX) + 4, (x, y) => {
+  let best = null;
+  for (const [px, top, a, b] of PEAKS) {
+    const away = Math.abs(x - px), rough = (noise(x / 5, px, 611) - .5) * 11 * clamp(away / 12) + (noise(x / 2, px, 612) - .5) * 4 * clamp(away / 5);
+    const depth = y - (top + away * (x < px ? a : b) + rough);
+    if (depth >= 0 && (!best || top > best.top)) best = { depth, px, top };   // lower peaks stand in front
+  }
+  if (!best) return null;
+  const down = y - best.top;               // the ridge is where light meets shadow
+  const ridge = best.px - down * .1 + (noise(down / 13, best.px, 613) - .5) * down * .45 + (noise(down / 4, best.px, 615) - .5) * 7;
+  const lit = x < ridge, streak = noise((x + (lit ? y : -y) * .6) / 4, y / 11, 614);
+  const snow = 1.12 - y / 92 - (lit ? 0 : .06);     // less snow lower down
+  const colour = streak < snow
+    ? shade(lit ? ramp("#c3d6f0", "#e3eefb", "#ffffff") : ramp("#6f8ac0", "#8ba5d6", "#a9c0e8"), clamp(1.05 - down / 150 - (streak - .4) * .5, 0, .99), x, y)
+    : shade(lit ? ramp("#5b6b97", "#7485b0", "#93a3c8") : ramp("#36447a", "#46568c", "#5b6ba0"), clamp(streak), x, y);
+  const haze = Math.floor(smooth(48, 104, y) * 7) / 7 * .85;                 // far away, so it fades into the air near the ground
+  return colour.map((v, i) => mix(v, [139, 198, 228][i], haze));
+});
+const FLAG = fromRows(["prrrr", "prrr.", "prrrr", "p....", "p....", "p...."], { p: "#3a3560", r: "#ff4f7b" });
+
 // The launch site is one long strip, drawn once
 const GROUND_W = 600, PAD = GROUND_W / 2;
 const GROUND = sprite(GROUND_W, 64, (x, y) => {
@@ -353,11 +377,14 @@ const GROUND = sprite(GROUND_W, 64, (x, y) => {
 });
 
 // ---------------------------------------------------------------- the colour of the sky
-const SKY = [[-200, "#b9e6f7"], [60, "#a5dcf3"], [130, "#5fb0e2"], [230, "#2f6fb8"], [340, "#1b3c7c"], [470, "#0f1d4a"],
-  [places[2].y - 180, "#0a1030"], [places[2].y + 200, "#0b0e2a"], [places[3].y, "#2a1026"], [places[3].y + 260, "#160d22"],
-  [places[4].y, "#2b1a20"], [places[5].y, "#241d1c"], [places[6].y, "#0a1a4a"], [places[6].y + 330, "#080c22"],
-  [places[7].y, "#2f0c1c"], [places[7].y + 300, "#130b26"], [places[8].y, "#2b170f"], [places[8].y + 320, "#0d0a24"],
-  [places[9].y, "#1c1048"], [places[9].y + 330, "#07061a"], [places[10].y - 150, "#1a0828"], [places[10].y + 100, "#3a0d44"],
+const SKY = [[-200, "#b9e6f7"], [60, "#a5dcf3"], [150, "#63b3e4"], [300, "#3a84cc"], [heightOf("Everest"), "#2867b4"],
+  [heightOf("Everest") + 230, "#16397f"], [heightOf("ionosphere"), "#0d1a48"],
+  [heightOf("Station"), "#0a1236"], [heightOf("Moon") - 180, "#0a1030"], [heightOf("Moon") + 200, "#0b0e2a"],
+  [heightOf("Mars"), "#2a1026"], [heightOf("Mars") + 260, "#160d22"], [heightOf("Jupiter"), "#2b1a20"],
+  [heightOf("Saturn"), "#241d1c"], [heightOf("Neptune"), "#0a1a4a"], [heightOf("Neptune") + 330, "#080c22"],
+  [heightOf("Proxima"), "#2f0c1c"], [heightOf("Proxima") + 300, "#130b26"], [heightOf("Milky"), "#2b170f"],
+  [heightOf("Milky") + 320, "#0d0a24"], [heightOf("Andromeda"), "#1c1048"], [heightOf("Andromeda") + 330, "#07061a"],
+  [places[last].y - 150, "#1a0828"], [places[last].y + 100, "#3a0d44"],
 ].map(([y, c]) => [y, rgb(c)]);
 function skyAt(y) {
   let i = 0;
@@ -397,8 +424,9 @@ function stamp(s, cx, cy, scale = PX) {  // draw a sprite centred on a point
 const visible = (y, margin) => { const s = toScreen(y); return s > -margin && s < H + margin; };
 
 let cruise = 0;
+const STARS_FROM = heightOf("Everest") - 40;      // lower down, the sky is too bright for stars
 function drawStars(t, speed) {
-  if (cam + H < 260) return;
+  if (cam + H < STARS_FROM) return;
   const CELL = 58, tints = ["#ffffff", "#bcd4ff", "#ffe3c2", "#ffc4dc"];
   [[.22, 2, .5], [.5, 2, .8], [.85, 3, 1]].forEach(([depth, size, bright], layer) => {
     const base = (cam + cruise) * depth, stretch = Math.min(110, Math.abs(speed) * depth * .045);
@@ -407,7 +435,7 @@ function drawStars(t, speed) {
         const a = rand(cx, cy, layer * 9 + 1), b = rand(cx, cy, layer * 9 + 2), c = rand(cx, cy, layer * 9 + 3);
         if (c < .28) continue;
         const x = Math.round((cx + a) * CELL), y = Math.round(H - ((cy + b) * CELL - base));
-        const show = smooth(260, 520, cam + H - y);
+        const show = smooth(STARS_FROM, STARS_FROM + 520, cam + H - y);
         const twinkle = c < .7 ? 1 : .55 + .45 * Math.sin(t * (1.5 + a * 3) + b * 6.28);
         g.globalAlpha = show * bright * twinkle * (stretch > 6 ? .7 : 1);
         g.fillStyle = tints[Math.floor(a * 97) % 4];
@@ -419,7 +447,7 @@ function drawStars(t, speed) {
 }
 let meteor = null, nextMeteor = 3;
 function drawMeteor(t) {                 // a shooting star every few seconds
-  if (cam + H < 700) return;
+  if (cam + H < STARS_FROM + 520) return;
   if (t > nextMeteor) { meteor = { x: W * (.2 + Math.random() * .8), y: H * Math.random() * .35, at: t }; nextMeteor = t + 4 + Math.random() * 5; }
   const age = meteor ? t - meteor.at : 9;
   if (age > 1.1) return;
@@ -443,7 +471,7 @@ function drawBirds(t) {                  // a small flock crossing the sky above
 }
 function drawFarThings(t) {
   // Glowing clouds between the stars, moving slower than everything else
-  for (let y = places[6].y + 260, i = 0; y < places[9].y + 200; y += 330, i++) {
+  for (let y = heightOf("Neptune") + 260, i = 0; y < heightOf("Andromeda") + 200; y += 330, i++) {
     const depth = .6, sy = H / 2 - (y - (cam + H / 2)) * depth;
     if (sy > -200 && sy < H + 200) {
       g.globalAlpha = .75;
@@ -451,14 +479,15 @@ function drawFarThings(t) {
       g.globalAlpha = 1;
     }
   }
-  for (let y = places[9].y + 170, i = 0; y < places[10].y - 60; y += 74, i++) {
+  for (let y = heightOf("Andromeda") + 170, i = 0; y < places[last].y - 60; y += 74, i++) {
     const sy = H / 2 - (y - (cam + H / 2)) * .75;
     if (sy > -60 && sy < H + 60) stamp(farGalaxies[i % 3](0), W * (.08 + .8 * rand(i, 301)), sy, i % 4 ? 2 : 3);
   }
 }
 function drawClouds(t) {
   const drift = t * 9;
-  [[.16, 150, 0, .55], [.84, 118, 1, .5], [.5, 205, 2, .35], [.05, 262, 1, .7], [.93, 236, 0, .65], [.3, 330, 2, .9]].forEach(([x, y, kind, speed], i) => {
+  [[.16, 150, 0, .55], [.84, 118, 1, .5], [.5, 205, 2, .35], [.05, 262, 1, .7], [.93, 236, 0, .65], [.3, 330, 2, .9],
+   [.8, 640, 1, .5]].forEach(([x, y, kind, speed], i) => {
     if (visible(y, 60)) {
       g.globalAlpha = i > 4 ? .5 : .95;
       stamp(CLOUDS[kind], mod(x * W + drift * speed + 140, W + 280) - 140, toScreen(y));
@@ -481,14 +510,57 @@ function drawEdge(t) {                   // the oldest light there is, seen as a
   }
   g.drawImage(drawEdge.c, 0, Math.round(toScreen(from) - h * PX), w * PX, h * PX);
 }
+function drawEverest(t, x, y) {
+  const top = x + (PEAKS[0][0] - EVEREST.width / 2) * PX;
+  stamp(EVEREST, x, y + EVEREST.height * PX / 2);
+  stamp(FLAG, top + 8, y - 8);
+  g.fillStyle = "#ffffff";
+  for (let i = 0; i < 14; i++) {           // snow blowing off the top
+    const far = mod(t * 34 + i * 17, 200);
+    g.globalAlpha = (1 - far / 200) * .8;
+    g.fillRect(Math.round(top + 12 + far), Math.round(y + 14 - far * .12 + Math.sin(t * 2 + i * 2) * 7), i % 3 ? 4 : 8, 4);
+  }
+  g.globalAlpha = .9;                      // two small clouds pass in front of it
+  stamp(CLOUDS[1], x - 150 + Math.sin(t * .05) * 60, y + 262, 3);
+  stamp(CLOUDS[0], x + 130 + Math.sin(t * .04 + 2) * 60, y + 205, 3);
+  g.globalAlpha = 1;
+}
+function drawAurora(t, y) {                // the lights in the ionosphere, across the whole window
+  const w = Math.ceil(W / PX), h = 100;
+  const show = smooth(150, 450, wasY);     // hidden until the rocket climbs
+  if (y < -h * PX || y > H + h * PX || !show) return;
+  if (!drawAurora.c || drawAurora.c.width !== w || t - drawAurora.t > .12) {
+    const green = ramp("#1f7a6e", "#2fc08a", "#7dffb0", "#d8ffe0"), violet = ramp("#33206e", "#6a3cb8", "#b06af0", "#e8b8ff");
+    // two curtains, one behind the other: [height, colours, speed, number for the noise]
+    const curtains = [[66, violet, .1, 631], [84, green, .16, 632]].map(([base, colours, speed, seed]) => ({ colours,
+      foot: Array.from({ length: w }, (_, x) => base + Math.sin(x / 38 + t * speed * 2 + seed) * 8 + Math.sin(x / 13 - t * speed * 3) * 2.5),
+      ray: Array.from({ length: w }, (_, x) => .35 + noise(x / 3.2 + t * speed * 4, 2, seed) * .5 + noise(x / 30 - t * speed, 3, seed) * .5) }));
+    const paint = (x, y) => {
+      for (const { colours, foot, ray } of [curtains[1], curtains[0]]) {
+        const up = foot[x] - y;
+        if (up < 0) continue;
+        const glow = ray[x] * Math.exp(-up / (13 + ray[x] * 15)) * smooth(0, 7, up) * smooth(0, 16, y);
+        if (glow > .1 + dither(x, y) * .3) return [...shade(colours, clamp(glow * 1.15, 0, .99), x, y), 90 + glow * 130];
+      }
+      return null;
+    };
+    if (drawAurora.c && drawAurora.c.width === w) repaint(drawAurora.c, paint); else drawAurora.c = sprite(w, h, paint);
+    drawAurora.t = t;
+  }
+  g.globalAlpha = show;
+  g.drawImage(drawAurora.c, 0, Math.round(y - h * PX / 2), w * PX, h * PX);
+  g.globalAlpha = 1;
+}
+// One drawing for each place, in the same order as PLACES in rocket.py
 const SCENERY = [null,
+  (t, x, y) => drawEverest(t, x, y + 56), (t, x, y) => drawAurora(t, y),   // y + 56 is the height of the stop
   (t, x, y) => stamp(STATION, x, y + Math.sin(t * .7) * 6), (t, x, y) => stamp(moon(t), x, y), (t, x, y) => stamp(mars(t), x, y),
   (t, x, y) => stamp(jupiter(t), x, y), (t, x, y) => stamp(saturn(t), x, y), (t, x, y) => stamp(neptune(t), x, y),
   (t, x, y) => stamp(redStar(t), x, y), (t, x, y) => stamp(blackHole(t), x, y), (t, x, y) => stamp(andromeda(t), x, y), null];
 
 function drawPlaces(t) {
   places.forEach((p, i) => {
-    if (SCENERY[i] && visible(p.y + 50, 240)) {
+    if (SCENERY[i] && visible(p.y + 50, i < 3 ? 900 : 240)) {
       const reach = clamp(W * .29, 118, 440);
       SCENERY[i](t, W / 2 + (i % 2 ? 1 : -1) * reach, toScreen(p.y + 56));
     }
@@ -604,7 +676,7 @@ function drawMood(t, x, y, front) {      // drawn in two halves, behind and in f
   g.globalAlpha = 1;
 }
 let gain = null;
-function drawGain(t, x, y) {             // "+10 FUEL" floats up beside the rocket
+function drawGain(t, x, y) {             // "+5 FUEL" floats up beside the rocket
   const age = gain ? t - gain.at : 9;
   if (age < 2.6) write(gain.text, x + 46, y - 70 - (1 - Math.pow(1 - age / 2.6, 3)) * 46, 3, "#ffd45e", { alpha: Math.min(1, age * 5, (2.6 - age) * 2), glow: 8 });
 }
@@ -621,8 +693,10 @@ function drawNumbers(y, fuel) {
   const [number, unit] = distanceWords(kmAt(y));
   const shortUnit = W < 520 ? unit.replace("LIGHT-YEARS", "LY") : unit;
   if (quiet > .02) {
-    write(`${number} ${shortUnit}`, 20, 18, 2, "#a9b8e6", { alpha: quiet * .55 });
-    write(`${Math.round(fuel)} FUEL`, W - 24, 18, 2, "#a9b8e6", { align: "right", alpha: quiet * .55 });
+    for (const [shift, colour, alpha] of [[2, "#050818", .7], [0, "#c3cff2", .7]]) {   // a dark shadow first, for bright skies
+      write(`${number} ${shortUnit}`, 20 + shift, 18 + shift, 2, colour, { alpha: quiet * alpha });
+      write(`${Math.round(fuel)} FUEL`, W - 24 + shift, 18 + shift, 2, colour, { align: "right", alpha: quiet * alpha });
+    }
   }
   g.save();
   g.globalAlpha = 1 - quiet; g.translate(0, -50 * quiet);
@@ -641,9 +715,11 @@ function drawTitle(t, show) {           // the app's name, on the first page onl
   if (show < .02) return;
   const text = "UNSTUCK", s = W < 520 ? 6 : 10, left = W / 2 - textWidth(text, s) / 2;
   const top = Math.max(108, H * .15) - (1 - show) * 40;
-  for (const [shift, colour] of [[-s / 2, "#ff5f8a"], [s / 2, "#58e6ff"], [0, "#ffffff"]])
+  // The dark copies are a shadow, so the name stands out against snow and clouds
+  for (const [shift, colour, drop] of [[-s, "#12265e", s / 2], [s, "#12265e", s / 2], [0, "#12265e", s], [0, "#12265e", -s / 2],
+    [-s / 2, "#ff5f8a", 0], [s / 2, "#58e6ff", 0], [0, "#ffffff", 0]])
     [...text].forEach((letter, i) => {   // the letters ride a slow wave
-      write(letter, left + i * 6 * s + shift, top + Math.sin(t * 2 - i * .55) * s * .8, s, colour, { alpha: show });
+      write(letter, left + i * 6 * s + shift, top + drop + Math.sin(t * 2 - i * .55) * s * .8, s, colour, { alpha: show });
     });
 }
 
@@ -713,9 +789,9 @@ function frame(ms) {
   drawStars(clock, speed);
   drawMeteor(clock);
   drawFarThings(clock);
-  if (cam < 420) {
-    g.globalAlpha = 1 - smooth(300, 440, y);
-    stamp(SUN, W * .74, H - (250 - cam) * .92);
+  if (cam < 1000) {
+    g.globalAlpha = 1 - smooth(600, 900, y);
+    stamp(SUN, W * .25, H - (250 - cam) * .92);
     g.globalAlpha = 1;
     drawClouds(clock);
     if (cam < 250) drawBirds(clock);

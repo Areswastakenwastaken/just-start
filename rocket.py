@@ -17,7 +17,9 @@ LIGHT_YEAR = 9.46e12  # in km
 # trip.html has one drawing for each place, in this order.
 PLACES = [
     ("Earth", 0, 0),
-    ("the Space Station", 10, 400),
+    ("Mount Everest", 10, 8.849),
+    ("the ionosphere", 20, 80),
+    ("the Space Station", 30, 400),
     ("the Moon", 40, 384_400),
     ("Mars", 140, 225e6),
     ("Jupiter", 220, 780e6),
