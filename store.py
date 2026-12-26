@@ -1,31 +1,58 @@
-"""PERSON 4: saved history. One JSON file is enough to begin with."""
+"""PERSON 4: saved history. Each person has their own JSON file."""
 import json
+import re
+import uuid
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-FILE = Path(__file__).with_name("history.json")
+import streamlit as st
+
+FILE = Path(__file__).with_name("history.json")  # used when running on your own computer
+INDIA = timezone(timedelta(hours=5, minutes=30))  # online servers use another time zone
 
 STEP_POINTS = 10     # for each small step done
 FINISH_POINTS = 50   # for finishing the whole task
 
 
+def find_visitor():
+    """Returns this visitor's secret id, or None when running on your own computer."""
+    address = st.context.url or ""
+    if address.startswith(("http://localhost", "http://127.0.0.1")):
+        return None
+    saved = st.context.cookies.get("visitor", "")
+    if re.fullmatch("[0-9a-f]{32}", saved):  # never trust a cookie as a file name
+        return saved
+    return uuid.uuid4().hex  # a new visitor
+
+
+def my_file():
+    """Online, everyone gets a separate file, so nobody sees another person's excuses."""
+    visitor = st.session_state.get("visitor")
+    return FILE.parent / "histories" / f"{visitor}.json" if visitor else FILE
+
+
+def now():
+    return datetime.now(INDIA).replace(tzinfo=None)
+
+
 def load_history():
-    if not FILE.exists():
+    if not my_file().exists():
         return []
-    return json.loads(FILE.read_text(encoding="utf-8"))
+    return json.loads(my_file().read_text(encoding="utf-8"))
 
 
 def write_history(history):
-    FILE.write_text(json.dumps(history, ensure_ascii=False, indent=2),
-                    encoding="utf-8")
+    my_file().parent.mkdir(exist_ok=True)
+    my_file().write_text(json.dumps(history, ensure_ascii=False, indent=2),
+                         encoding="utf-8")
 
 
 def save_session(task, blocker, excuse, step):
     """Save a new session straight away. Returns its position in the history."""
     history = load_history()
     history.append({
-        "when": datetime.now().isoformat(timespec="minutes"),
+        "when": now().isoformat(timespec="minutes"),
         "task": task,
         "blocker": blocker,  # their exact words this time
         "excuse": excuse,    # the first wording of this excuse, used for counting
@@ -48,7 +75,7 @@ def finish_session(position, step, started):
 def add_points(position, points):
     history = load_history()
     history[position]["rewards"].append({
-        "when": datetime.now().isoformat(timespec="minutes"),
+        "when": now().isoformat(timespec="minutes"),
         "points": points,
     })
     write_history(history)
@@ -56,7 +83,7 @@ def add_points(position, points):
 
 def points_today():
     """Only today's points count, so the rocket is back on Earth each morning."""
-    today = datetime.now().date().isoformat()
+    today = now().date().isoformat()
     return sum(reward["points"]
                for session in load_history()
                for reward in session.get("rewards", [])  # old sessions have none

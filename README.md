@@ -21,7 +21,7 @@ Restart the app after you change `.env`.
 | `voice.py` | Speech in and out | Choose a voice, test mixed-language speech |
 | `coach.py` | What the coach says | Tune the prompts |
 | `app.py` | Page, timer and check-in | Polish the page |
-| `store.py` | Saved history, excuse counts and points | Separate history for each user |
+| `store.py` | Saved history, excuse counts and points | Keep history when the online app restarts |
 | `rocket.py` | Rocket trip powered by today's points | Add more facts |
 | `trip.html` | Draws the trip as pixel art | Add sound effects |
 | `style.css` | Full-window layout and the coach's panel | Polish the look |
@@ -40,5 +40,4 @@ Restart the app after you change `.env`.
 - Points rely on people being honest about what they did.
 - Distances on the rocket trip are rough averages.
 - Recordings must be under 30 seconds.
-- History is one file shared by everyone using the app, and a hosted copy may
-  lose it on restart. Give each user their own history before sharing it widely.
+- Each online visitor has their own history, but a hosted copy may lose it on restart.

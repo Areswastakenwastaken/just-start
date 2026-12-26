@@ -39,7 +39,8 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `coach.py`: prompts and coach replies
 - `app.py`: Streamlit page, timer and stages (task -> blocker -> timer
   -> check_in, which loops back to timer)
-- `store.py`: history in a JSON file, points
+- `store.py`: history in JSON files, points. Online, a cookie gives each visitor their
+  own file in `histories/`. On your own computer it is always `history.json`
 - `rocket.py`: the rocket trip: its list of places and the facts it passes
 - `style.css`: makes the trip fill the window. The coach's words float in the middle, and
   one small panel below holds the controls.
