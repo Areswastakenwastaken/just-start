@@ -64,7 +64,11 @@ Do the first one in practice mode. The rest need `MOCK=0`.
    Does the plan use it?
 11. **Your work.** At the check-in, upload work with a mistake in it. Does it find the mistake?
    Does it invent any? Please try **real handwriting**: nobody has yet.
-12. **Your phone or a small window.** Is anything cut off or covered?
+12. **A photo.** At a check-in, send a real photo of a graph, a drawing or your desk. Is it right about
+   what it sees? Does it notice something missing?
+13. **Your own voice.** On the first page, press "Hear the coach in your own voice" and read the
+   sentence. Does it sound like you? Use only your own voice.
+14. **Your phone or a small window.** Is anything cut off or covered?
 
 Don't upload anything private. Sarvam keeps uploaded files for 8 days.
 

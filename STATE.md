@@ -44,6 +44,7 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `c9e02e7` | 26 Dec, 23:33 | Daily limit: after about 100 rupees of real use in a day, everyone gets practice mode until midnight. Practice mode now says so on the page | `budget.py` (new), `app.py`, `coach.py`, `voice.py`, `reader.py`, `style.css`, `.env.example`, `.gitignore` |
 | `4c10192` | 26 Dec, 23:40 | Online, a refresh no longer loses the fuel and the excuses. The visitor's id is kept in the browser's own storage instead of a cookie | `store.py`, `app.py` |
 | `8f928fc` | 26 Dec, 23:47 | On phones, the practice mode message moved to the bottom, away from the fuel number | `style.css`, `app.py` |
+| next | 27 Dec | "Show me": the coach looks at photos of graphs, drawings or rooms with Gemma 4 from Token Factory. "Coach in your own voice", with voice cloning from Content Studio | `eyes.py` (new), `voice.py`, `coach.py`, `app.py`, `budget.py` |
 
 Things to know before going back:
 
@@ -130,6 +131,8 @@ almost nothing.
 | Fresh install on Windows, practice mode | Works |
 | Setup on a Mac | Not tested yet |
 | Daily limit | Works with a pretend Sarvam. The count matched a separate meter on a small real test. Not tested on the live site yet |
+| Photos with real Gemma 4 | Computer-made pictures only: missing labels found 6 of 6 times, an odd point 5 of 5, an uncleared desk 3 of 3. A wrong photo and a sign saying "it is finished" did not fool it. **Not tried with real photos** |
+| Coach in your own voice | Clear in all 11 languages, about a second a line. The consent sentence worked with 5 computer voices, and an old recording was refused. **Not tried with a real person** |
 | Live link | Opens without signing in. In practice mode a whole session works, a refresh keeps the fuel, and the language menu and phone size are fine. With real replies, the first question and its voice work. The microphone and a whole real session are not tested there yet |
 
 ## Problems found in testing
@@ -205,16 +208,16 @@ Found while using the app:
 
 ## Ideas for later: more Sarvam products
 
-Dictate is done. The others are not started. Testing the current version comes first.
+Dictate, photos and the user's own voice are done. The others are not started.
 
 - Already used: Sarvam 105B and Prism (both through Token Factory), Saaras, Bulbul, Mayura,
-  Document AI and Dictate.
-- **Content Studio**: dub the demo video into Hindi or Tamil. No code. It could also clone a
-  teammate's voice for the coach, with their permission. Dubbing costs 40 rupees a minute
+  Document AI, Dictate, Gemma 4 (Token Factory) and voice cloning (Content Studio).
+- **Content Studio** can also dub the demo video into Hindi or Tamil. No code. Dubbing costs 40 rupees a minute
   for each language, so about 120 for the 3-minute demo.
 - **Voice Agents**, a "Talk it through" button: a live conversation. Big job, about 3.50
   rupees a minute, and it would not know the user's excuses or fuel without extra work.
-- **Cowork** does not fit inside the app. Ask on Discord whether using it to plan counts.
+- **Cowork**, a "Find me an example" button: an agent made in Cowork that the app calls through
+  Sarvam's Managed Agents. Not checked yet: the price, and whether it can search the web for us.
 
 ## Next steps
 

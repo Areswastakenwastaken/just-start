@@ -39,6 +39,9 @@ helps when you get stuck, and turns every finished step into rocket fuel.
 - **It starts kind and gets stricter**, but it never insults or shames anyone. If you're ill
   or upset, it's gentle straight away.
 - **It's honest.** It won't tell you to put a skill on your CV that you don't have.
+- **It can sound like you.** Read one sentence aloud, and the coach talks to you in your own voice.
+- **You can just show it.** Send a photo of your graph, drawing or tidied desk, and it checks that
+  against the step.
 - **Progress feels like something.** Two steps reach the top of Everest and about two whole
   tasks reach Mars. The edge of the universe takes more than 20 tasks in one day.
 
@@ -53,10 +56,12 @@ helps when you get stuck, and turns every finished step into rocket fuel.
 | **Prism** | Tells struggles from excuses, spots repeated excuses and judges each check-in | `coach.py` |
 | **Dictate** | Turns a draft said out loud into clean written text | `voice.py` |
 | **Bulbul v3** | Speaks every reply | `voice.py` |
-| **Document AI** | Reads uploaded PDFs, Word files and photos | `reader.py` |
+| **Document AI** | Reads uploaded PDFs, Word files and photos of writing | `reader.py` |
+| **Token Factory** (Gemma 4) | Looks at photos of anything else, such as graphs, drawings and rooms | `eyes.py` |
+| **Content Studio** (voice cloning) | Lets the coach speak in the user's own voice, with their consent | `voice.py` |
 | **Mayura** | Repeats the current line when you change language | `voice.py` |
 
-Sarvam 105B and Prism run on Sarvam's **Token Factory**.
+Sarvam 105B is the coach's brain. It runs on Sarvam's **Token Factory** too, and so does Prism.
 
 ## Run it
 
@@ -121,6 +126,7 @@ with code, pixel by pixel: there are no image files or game engine behind it.
 | `coach.py` | What the coach says and how it judges answers |
 | `voice.py` | Speech in, speech out, dictation and translation |
 | `reader.py` | Turns uploaded files into text |
+| `eyes.py` | Looks at photos and says what they show |
 | `store.py` | Saved history, excuse counts and fuel |
 | `budget.py` | The daily spending limit |
 | `rocket.py`, `trip.html` | The places on the trip, and the pixel art that draws it |
@@ -133,9 +139,11 @@ with code, pixel by pixel: there are no image files or game engine behind it.
 ## Good to know
 
 - **It can be wrong.** The coach can miss mistakes or give bad advice, so check anything important.
-- **Files:** up to 10 MB and 20 pages. It reads about the first 8 pages, and reads writing but
-  not drawings or graphs. Recordings can be up to 30 seconds.
+- **Files:** up to 10 MB and 20 pages. It reads about the first 8 pages. It sees drawings and
+  graphs in photos, but not inside PDFs. Recordings can be up to 30 seconds.
 - **Privacy:** what you say and upload goes to Sarvam, which keeps uploaded PDFs, Word files and
   photos for 8 days, so don't upload private ones. Your tasks and excuses are saved only where
   the app runs, and file contents aren't saved there.
+- **Your voice:** use only your own. You have to read a sentence aloud that says you agree. The app
+  forgets the recording when you close the page, and doesn't save the voice in Sarvam's voice library.
 - **Fuel runs on honesty**, and distances on the trip are rough averages.

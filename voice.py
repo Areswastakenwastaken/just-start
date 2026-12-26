@@ -2,8 +2,10 @@
 import base64
 import io
 import os
+import re
 import wave
 from concurrent.futures import ThreadPoolExecutor
+from difflib import SequenceMatcher
 
 from sarvamai import SarvamAI
 
@@ -78,10 +80,58 @@ def dictate(wav_bytes, step, reference=""):
     return result.text.strip()
 
 
-def speak(text, language):
-    """Text in, WAV bytes out. Returns None if there is nothing to play."""
+# To use someone's own voice, they must read this aloud. A new word each time means that an old
+# recording of another person won't work.
+CONSENT = ("This is my own voice, and I agree that this coach can use it today. My word is {word}. "
+           "I am going to start my task now, one small step at a time.")
+WORDS = ["mango", "river", "tiger", "orange", "window", "garden", "cricket", "rocket",
+         "elephant", "coconut", "pencil", "monsoon"]
+SHORTEST, LONGEST = 5, 15  # seconds of someone's voice that Sarvam needs to copy it
+
+
+def own_voice_problem(recording, word):
+    """Why we can't use this recording as their voice, or None if it is fine."""
+    problem = recording_problem(recording)
+    if problem or MOCK:
+        return problem
+    if seconds(recording) < SHORTEST:
+        return "That was too short. Please read all of it."
+    heard, wanted = (re.sub(r"[^a-z ]", "", text.lower())
+                     for text in (listen(recording)[0], CONSENT.format(word=word)))
+    if word not in heard or SequenceMatcher(None, heard, wanted).ratio() < 0.7:
+        return "That didn't sound like the sentence. Please read it word for word."
+    return None
+
+
+def shorten(recording):
+    """Keep only the first part, because Sarvam takes at most 15 seconds of a voice."""
+    with wave.open(io.BytesIO(recording)) as clip:
+        settings, frames = clip.getparams(), clip.readframes(int(LONGEST * clip.getframerate()))
+    shorter = io.BytesIO()
+    with wave.open(shorter, "wb") as clip:
+        clip.setparams(settings)
+        clip.writeframes(frames)
+    return shorter.getvalue()
+
+
+def speak(text, language, own_voice=None):
+    """Text in, WAV bytes out. Returns None if there is nothing to play. own_voice is a
+    recording of the user, and then the coach sounds like them."""
     if MOCK or budget.used_up() or language not in LANGUAGES.values():
         return None
+    if own_voice:
+        try:
+            # Sending the recording each time means that Sarvam doesn't save the voice
+            result = get_client().voice_cloning.convert(
+                text=text[:1000],
+                ref_audio=("voice.wav", own_voice, "audio/wav"),
+                language_code=language,
+                output_audio_codec="wav",
+            )
+            budget.add(len(text[:1000]) * budget.OWN_VOICE)
+            return base64.b64decode(result.audio_b64)
+        except Exception as error:
+            print("Their own voice failed, using the normal one:", error)
     result = get_client().text_to_speech.convert(
         text=text[:2500],
         language_code=language,

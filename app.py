@@ -1,5 +1,6 @@
 """PERSON 3: the web page and timer. Run with: streamlit run app.py"""
 import os
+import random
 import time
 from html import escape
 from pathlib import Path
@@ -11,6 +12,7 @@ load_dotenv()  # must come before the imports below, which read settings
 
 import budget
 import coach
+import eyes
 import reader
 import rocket
 import store
@@ -30,6 +32,7 @@ if not voice.MOCK and not os.getenv("SARVAM_API_KEY"):
 # The app moves through these stages: task -> blocker -> details -> timer -> check_in
 # After check_in it goes back to timer with the next step, until the plan is finished.
 # Someone who is stuck goes to the help stage first, and then back to the same step.
+# In the voice stage, before a task, they record their voice so that the coach sounds like them.
 # In the draft stage they say their work out loud instead of typing it.
 # If they sound like they may hurt themselves, everything stops and the care stage shows help.
 s = st.session_state
@@ -57,7 +60,8 @@ chosen = None if s.coach_language == SAME_AS_ME else s.coach_language
 
 def get_answer():
     """Let the user speak, type or add a file. Returns (text, language), or None if waiting."""
-    sent = st.chat_input("Type, talk or add a file", key=f"answer_{s.stage}",
+    hint = ("Type, talk or show a photo" if s.stage == "check_in" else "Type, talk or add a file")
+    sent = st.chat_input(hint, key=f"answer_{s.stage}",
                          accept_audio=True, accept_file=True,
                          file_type=reader.FILE_TYPES, max_upload_size=reader.MAX_MB)
     if sent:
@@ -127,24 +131,43 @@ def explain(error):
 
 def save_file(file):
     """After the plan is made, a file is their work. Before that it is a reference."""
+    is_work = s.stage in ("check_in", "help")
+    photo, text = None, ""
     try:
-        with st.spinner("Reading your file..."):
-            text = reader.read_file(file.name, file.getvalue())
+        if eyes.is_photo(file.name) and not budget.used_up():
+            with st.spinner("Looking at your photo..."):
+                photo = eyes.shrink(file.getvalue())
+                if photo:
+                    text = see(photo, s.plan[s.at] if is_work else "")
+        if not text:  # not a photo, or a photo of a page of writing
+            photo = None
+            with st.spinner("Reading your file..."):
+                text = reader.read_file(file.name, file.getvalue())
     except reader.CannotRead as problem:
         st.warning(str(problem))
         return False
-    if s.stage in ("check_in", "help"):
-        s.work = text
+    if is_work:
+        s.work, s.photo = text, photo
     else:
         s.reference = text
         s.reference_name = file.name
     return True
 
 
-def coach_says(text):
+def see(photo, step):
+    """Put a photo into words. If that fails, reading its text may still work."""
+    try:
+        return eyes.describe(photo, step)
+    except Exception as error:
+        print("Looking at the photo failed:", error)
+        return ""
+
+
+def coach_says(text, own_voice=True):
     """Save the coach's line and its audio, so page refreshes don't pay for it again."""
     try:
-        audio = voice.speak(text, voice.LANGUAGES.get(chosen, s.language))
+        audio = voice.speak(text, voice.LANGUAGES.get(chosen, s.get("language", "en-IN")),
+                            s.get("my_voice") if own_voice else None)
     except Exception as error:
         print("Speech failed, showing text only:", error)
         audio = None
@@ -227,14 +250,17 @@ def carry_on(result, what_they_said, work=""):
     Everything is saved at the end, once all the replies are here. If one fails, or they
     click something in the middle, nothing is left half done."""
     plan, at, details, reference = s.plan, s.at, s.details, s.get("reference", "")
-    compare_with = reference
-    if work and coach.is_newer_copy(work, reference):
+    compare_with, photo = reference, s.get("photo") if work else None
+    if work and not photo and coach.is_newer_copy(work, reference):
         # The first file was their own work too, such as a CV, so it may have mistakes.
         # Don't compare with it, and use the new copy from now on.
         compare_with = ""
         reference = work
-    notes = coach.find_mistakes(s.task, s.step, work, compare_with,
-                                language=chosen) if work else ""
+    if photo:
+        notes = eyes.check(photo, s.task, s.plan[at], language=chosen)
+    else:
+        notes = coach.find_mistakes(s.task, s.step, work, compare_with,
+                                    language=chosen) if work else ""
     strictness = coach.new_strictness(s.strictness, result)
     if result == "did_it" and at + 1 < len(plan):
         at += 1
@@ -249,7 +275,8 @@ def carry_on(result, what_they_said, work=""):
         details += f"Me, about the step \"{s.plan[at]}\": {what_they_said}\n"
     coach_says(coach.check_in(s.task, s.blocker, plan[at], what_they_said, result,
                               strictness, details, language=chosen,
-                              reference=reference, notes=notes, said=s.step))
+                              reference=reference, notes=notes, said=s.step,
+                              photo=work if photo else ""))
     start_timer()
     if at != s.at:
         s.pop("draft", None)  # the next step starts with an empty draft
@@ -257,9 +284,22 @@ def carry_on(result, what_they_said, work=""):
     if reference:
         s.reference = reference
     s.pop("work", None)  # it has been checked
+    s.pop("photo", None)
     if result in ("did_it", "last", "partly"):
         reason = "Good try." if result == "partly" else "Step done."
         s.reward = give_points(store.STEP_POINTS, reason)
+
+
+def save_voice(recording):
+    """Use their own voice for the coach, if they read the sentence that says we may.
+    It stays in this browser tab's memory and is never written to a file."""
+    problem = voice.own_voice_problem(recording, s.word)
+    if problem:
+        s.voice_warning = problem
+        return
+    s.my_voice = voice.shorten(recording)
+    hello = "Hi, it's you! What are we going to start today?"
+    coach_says(voice.translate(hello, chosen) if chosen and chosen != "English" else hello)
 
 
 def add_to_draft(recording):
@@ -311,7 +351,7 @@ def finish(finished, points=store.FINISH_POINTS):
 
 def forget_task():
     for key in list(s.keys()):
-        if key not in ("coach_language", "visitor"):  # keep these for the next task
+        if key not in ("coach_language", "visitor", "my_voice"):  # keep these for the next task
             del s[key]
 
 
@@ -328,7 +368,7 @@ def show_care(language):
             text = voice.translate(text, name)
         except Exception as error:
             print("Translation failed, using English:", error)
-    coach_says(text)
+    coach_says(text, own_voice=False)  # this should not sound like themselves
     st.rerun()
 
 
@@ -359,6 +399,38 @@ with st.container(key="panel"):
                                                  reference=s.get("reference", "")))
                 s.stage = "blocker"
                 next_page()
+            if st.button("Change the coach's voice" if "my_voice" in s
+                         else "Hear the coach in your own voice", icon=":material/graphic_eq:",
+                         type="tertiary", width="stretch"):
+                s.word = random.choice(voice.WORDS)
+                s.stage = "voice"
+                st.rerun()
+
+        elif s.stage == "voice":
+            if s.get("line"):  # they have recorded it, so let them hear themselves
+                show_coach(note="This is the coach now" if s.audio else "No sound in practice mode")
+            else:
+                show_line(voice.CONSENT.format(word=s.word), note="Read this aloud. Use only your "
+                          "own voice. It is forgotten when you close this page")
+            s.setdefault("takes", 0)
+            recording = st.audio_input("Record your voice", key=f"voice_{s.takes}",
+                                       sample_rate=24000, label_visibility="collapsed")
+            if recording:
+                with st.spinner("Learning your voice..."):
+                    save_voice(recording.getvalue())
+                s.takes += 1  # a new key empties the recorder
+                st.rerun()
+            if "voice_warning" in s:
+                st.warning(s.pop("voice_warning"))
+            normal, back = st.columns(2)
+            if normal.button("Use the normal voice", type="tertiary", width="stretch"):
+                s.pop("my_voice", None)
+                forget_task()
+                st.rerun()
+            if back.button("Let's start" if s.get("line") else "Back", type="tertiary",
+                           width="stretch"):
+                forget_task()
+                st.rerun()
 
         elif s.stage == "blocker":
             answer = get_answer()

@@ -592,9 +592,9 @@ REPLIES = {
 
 
 def check_in(task, blocker, step, what_they_did, result, strictness=0, details="",
-             language=None, reference="", notes="", said=""):
+             language=None, reference="", notes="", said="", photo=""):
     """Step 4b: respond to what they did. step is the one from the plan to do now,
-    and said is what the coach told them last time."""
+    said is what the coach told them last time, and photo is what their photo shows."""
     if MOCK or budget.used_up():
         start = f"(Strictness {strictness}) " if strictness else ""
         return start + {
@@ -607,13 +607,22 @@ def check_in(task, blocker, step, what_they_did, result, strictness=0, details="
     extra = TIP
     if result != "not_done":  # someone who skipped a step may need a very easy start
         extra = LEVEL + TIP
+    if photo:  # the notes are the advice. Asked for a tip as well, it makes one up
+        extra = (" Your notes are the only advice you give: don't add a tip, a method or "
+                 "anything else to do, and don't ask for something the photo already shows.")
     if reference:
         extra += USE_FILE
     if notes:
+        rest = ("mention that the rest are in the notes, " if len(notes.splitlines()) > 1 else "")
         extra += (" You have just checked the work they uploaded, and your notes are new "
                   "to them. If the notes list mistakes, those are NOT fixed yet: name the "
-                  "most serious one, say the rest are in the notes, and tell them to fix "
-                  "those before anything else. If there are none, say so.")
+                  f"most serious one, {rest}and tell them to fix this before anything else. If there are none, say so.")
+    if photo:
+        extra += (" You have seen their photo. Trust what it shows more than what they say, and "
+                  "praise only work that it clearly shows. You don't know how things looked "
+                  "before, so never say what they moved or changed. If it shows nothing done, "
+                  "don't praise them. If a measurement looks odd, they should check or repeat "
+                  "it, and never change or move it to make it fit.")
     return ask_llm(
         "Their timer just ended and they told you what they did. A new five-minute timer "
         "starts after your reply, so ask only for the part they can do in that time. "
@@ -623,6 +632,6 @@ def check_in(task, blocker, step, what_they_did, result, strictness=0, details="
         about(task, blocker, details, reference)
         + f"\n\nWhat you told me to do: {said}"
         + f"\nWhat I said when the timer ended: {what_they_did}"
-        + attach("Your notes on my work", notes),
+        + attach("What my photo shows", photo) + attach("Your notes on my work", notes),
         max_words=60, strictness=strictness, language=language,
     )

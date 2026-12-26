@@ -53,6 +53,12 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    the model write that message. Plans that would hurt someone are refused. (built)
 12. An answer is kept in `s.pending` until the coach has replied, and results are saved only once
    every reply has arrived. So a click or a failure in the middle loses nothing. (built)
+13. A photo of anything except a page of writing is looked at by Gemma 4, which describes it for Sarvam
+   105B and writes the notes. The coach's reply to a photo has no extra tip, because it made up wrong
+   ones. It must never tell anyone to change a measurement to make it fit. (built)
+14. "Hear the coach in your own voice": the user reads a consent sentence with a new word each time, and
+   voice cloning speaks the coach's lines. The recording stays in memory only and is never saved.
+   Don't weaken the consent check. The care message always uses the normal voice. (built)
 
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
@@ -62,9 +68,10 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `coach.py`: prompts and coach replies
 - `reader.py`: turns an uploaded file into text. Text files are free to open; Sarvam
   reads PDFs, Word files and photos
+- `eyes.py`: looks at photos with Gemma 4, an open model from Token Factory
 - `app.py`: Streamlit page, timer and stages (task -> blocker -> details
   -> timer -> check_in, which loops back to timer. Someone stuck goes to help first, and
-  draft is for saying the work out loud. care is for someone in danger)
+  draft is for saying the work out loud. care is for someone in danger, and voice is for recording your own voice)
 - `store.py`: history in JSON files, points. Online, an id kept in the browser gives each visitor their
   own file in `histories/`. On your own computer it is always `history.json`
 - `budget.py`: counts what Sarvam costs each day in `spending.json`. After `DAILY_LIMIT` rupees (100
@@ -96,6 +103,10 @@ and say so if another file has to change.
   a new excuse to past ones. It counts as a repeat only at 80% probability or more.
   Prism also judges the check-in answer, tells struggling from excuses and spots changes
   of subject. Too many requests at once give error 429, so `pick` waits and tries again.
+- Photos: `client.chat.completions_v2`, model `gemma4`, with the picture as base64 in an `image_url`
+  part. Sarvam 105B can't see pictures. About a second and a few paise each.
+- Own voice: `client.voice_cloning.convert` with `ref_audio` (5 to 15 seconds), at most 1,000
+  characters. Sending `ref_audio` each time saves nothing in the Sarvam account.
 - Translate: `client.text.translate`, model `mayura:v1`, max 1,000 characters. Here
   the parameter IS `target_language_code`. It stops at the first new line, so send one line at a time.
 - Document AI: `client.doc_ai.parse` starts a job, then poll `get_status` and fetch
