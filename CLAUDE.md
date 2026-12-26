@@ -67,6 +67,8 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
   draft is for saying the work out loud. care is for someone in danger)
 - `store.py`: history in JSON files, points. Online, a cookie gives each visitor their
   own file in `histories/`. On your own computer it is always `history.json`
+- `budget.py`: counts what Sarvam costs each day in `spending.json`. After `DAILY_LIMIT` rupees (100
+  unless set) everyone gets practice mode until midnight. Every new paid call must add its cost here
 - `rocket.py`: the rocket trip: its list of places and the facts it passes
 - `style.css`: makes the trip fill the window. The coach's words float in the middle, and
   one small panel below holds the controls.

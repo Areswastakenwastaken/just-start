@@ -11,6 +11,8 @@ helps when you get stuck, and turns every finished step into rocket fuel.
 
 *Built with Sarvam AI for the Sarvam Year-End Hackathon, Stop Procrastinating track.*
 
+**[Try it live](https://unstuck-coach.streamlit.app)** (practice mode: the replies are ready-made and there is no voice)
+
 [What it does](#what-it-does) · [Why it's different](#why-its-different) · [Sarvam products](#built-with-sarvam) · [Run it](#run-it) · [How it works](#how-it-works)
 
 </div>
@@ -89,6 +91,9 @@ streamlit run app.py
 **No key yet?** Set `MOCK=1` in `.env` to try every screen for free with ready-made replies.
 Restart the app whenever you change `.env`.
 
+**Worried about credits?** After about ₹100 of real use in one day, the app switches to practice mode
+until midnight. Change `DAILY_LIMIT` in `.env` to set your own limit.
+
 ## How it works
 
 ```mermaid
@@ -119,6 +124,7 @@ with code, pixel by pixel: there are no image files or game engine behind it.
 | `voice.py` | Speech in, speech out, dictation and translation |
 | `reader.py` | Turns uploaded files into text |
 | `store.py` | Saved history, excuse counts and fuel |
+| `budget.py` | The daily spending limit |
 | `rocket.py`, `trip.html` | The places on the trip, and the pixel art that draws it |
 | `style.css` | The look of the page |
 | `jobs.py` | A separate page that drafts a job application from your CV. You check it and send it yourself: `streamlit run jobs.py` |

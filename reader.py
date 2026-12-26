@@ -4,6 +4,7 @@ import time
 import zlib
 from pathlib import Path
 
+import budget
 from voice import MOCK, get_client
 
 TEXT_TYPES = ["txt", "md", "csv", "py"]  # opened directly, which is free
@@ -33,6 +34,9 @@ def read_file(name, data):
             text = data.decode("cp1252", errors="replace")
     elif MOCK:
         text = "Lab report. Aim: to measure the speed of sound. Result: 34 m/s."
+    elif budget.used_up():
+        raise CannotRead("Today's real replies are used up, so I can't read this kind of file. "
+                         "Please type instead.")
     else:
         text = scan(name, data)
     text = text.strip()
@@ -84,6 +88,7 @@ def scan(name, data):
 
     lines = []
     for document in documents.get_results(job_id=job.job_id).documents:
+        budget.add(len(document.pages or []) * budget.READ_PAGE)
         for page in document.pages or []:
             blocks = sorted(page.blocks or [], key=lambda block: block.reading_order or 0)
             lines += [block.text for block in blocks if block.text]

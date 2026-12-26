@@ -72,6 +72,10 @@
 /* Good news appears at the top, in the middle */
 [data-testid="stToastContainer"] { left: 0 !important; right: 0 !important; top: 16px !important; margin: 0 auto; align-items: center; }
 
+/* A quiet line at the top when the replies are ready-made */
+.practice { position: fixed; z-index: 3; top: 14px; left: 0; right: 0; margin: 0 auto; width: fit-content;
+  max-width: 50vw; text-align: center; font-size: .75rem; line-height: 1.35; color: #ffd45e; text-shadow: 0 1px 0 #050818, 0 0 10px #050818; }
+
 /* The language menu sits quietly in the corner */
 .st-key-language {
   position: fixed; z-index: 3; left: 20px; bottom: 32px; width: 170px !important;
@@ -81,7 +85,8 @@
 .stApp:has(.trip[data-title="0"], .st-key-panel textarea:focus) .st-key-language:not(:hover, :focus-within) { opacity: .4; }
 
 /* The bar to hear the line again, in the other corner */
-.st-key-replay { position: fixed; z-index: 3; right: 20px; bottom: 32px; width: 170px !important; }
+/* It sits above the two badges that Streamlit puts in this corner online */
+.st-key-replay { position: fixed; z-index: 3; right: 20px; bottom: 54px; width: 170px !important; }
 .st-key-replay audio { height: 40px; color-scheme: dark; opacity: .4; transition: opacity .6s; }
 .st-key-replay audio:hover { opacity: 1; }
 
@@ -92,6 +97,10 @@
   .st-key-language label { display: none; }
 }
 
-@media (max-width: 600px) { .st-key-coach { top: 38%; } }  /* phones: long lines need more room above the rocket */
+@media (max-width: 620px) {  /* phones */
+  .st-key-coach { top: 38%; }  /* long lines need more room above the rocket */
+  .st-key-panel { bottom: 112px; }  /* these three make room for Streamlit's badges */
+  .st-key-language, .st-key-replay { bottom: 54px; }
+}
 /* The draft makes the panel tall, so the step moves up out of its way */
 .stApp:has(.st-key-panel [data-testid="stTextArea"]) .st-key-coach { top: 22%; }

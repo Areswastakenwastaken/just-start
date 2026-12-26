@@ -4,5 +4,6 @@ __pycache__/
 history.json
 history.*.json
 histories/
+spending.json
 .streamlit/secrets.toml
 .DS_Store

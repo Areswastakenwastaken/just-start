@@ -10,8 +10,10 @@ What the app is and how it works: see `CLAUDE.md`. How to run it: see `README.md
 - All the planned features are built and on GitHub, including file uploads.
 - The current version is the last row of the version history below, which also shows how
   we got here and how to go back.
-- The app runs locally at http://localhost:8501. Going live with a public link is
-  **on hold**.
+- The app is live at https://unstuck-coach.streamlit.app in practice mode (`MOCK=1`), which is
+  free. It also runs locally at http://localhost:8501.
+- **After every push that changes a `.py` file, reboot the live app** (share.streamlit.io, the
+  app's menu, Reboot). Otherwise it can mix new and old files, and every answer fails.
 
 ## Version history
 
@@ -38,6 +40,8 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `0953a62` | 26 Dec, 22:24 | Honest CV advice, more notes with the worst first, checks retry instead of failing, questions get answered first, newer copies of a file are checked by themselves. Separate checks for meaning and for grammar, and a numbered notes list | `coach.py`, `app.py`, `style.css` |
 | `1d7a17a` | 26 Dec, 22:42 | "Say it instead of typing": say a draft out loud and get tidy text (Sarvam Dictate). New README with pictures | `voice.py`, `app.py`, `style.css`, `README.md`, `docs/` (new) |
 | `360d55d` | 26 Dec, 23:20 | Fixes from the stress test: help for someone in danger, answers no longer lost, safer history file, clearer error messages, page limit for PDFs. Details under "Problems found in testing" | `app.py`, `coach.py`, `voice.py`, `reader.py`, `store.py`, `.gitignore` |
+| next | 26 Dec, late | The bar for replaying the voice moved up, because Streamlit's badges covered it online, mostly on phones | `style.css` |
+| next | 26 Dec, late | Daily limit: after about 100 rupees of real use in a day, everyone gets practice mode until midnight. Practice mode now says so on the page | `budget.py` (new), `app.py`, `coach.py`, `voice.py`, `reader.py`, `style.css`, `.env.example`, `.gitignore` |
 
 Things to know before going back:
 
@@ -82,9 +86,15 @@ number once it is committed, so write "next" and fill in the number afterwards.
 2. On https://share.streamlit.io, create an app from this repo: branch `main`, file `app.py`.
 3. In its Secrets box, set `SARVAM_API_KEY`, `MOCK = "1"` and `TIMER_SECONDS = "300"`.
 4. Check the link, including that a refresh keeps your fuel.
-5. Set `MOCK = "0"` for real replies. Every visitor then spends the team's credits.
+5. Set `MOCK = "0"` for real replies. Every visitor then spends the team's credits, up to about
+   100 rupees a day in total. Set `DAILY_LIMIT` in the Secrets box to change that, then reboot.
 
-An online restart can still wipe saved history.
+An online restart can still wipe saved history, and today's count of what was spent.
+
+The limit only counts what this copy of the app spends. It is an estimate from Sarvam's prices,
+which may change in January 2027 (they are at the top of `budget.py`). A full spoken session costs
+about 7 rupees. `jobs.py` is not limited. After the limit only the danger check stays real, which costs
+almost nothing.
 
 ## Good to know
 
@@ -116,7 +126,8 @@ An online restart can still wipe saved history.
 | Real handwriting | **Not tested yet** |
 | Fresh install on Windows, practice mode | Works |
 | Setup on a Mac | Not tested yet |
-| Live link | Not tested yet |
+| Daily limit | Works with a pretend Sarvam. The count matched a separate meter on a small real test. Not tested on the live site yet |
+| Live link | Opens without signing in, and a new visitor starts with no fuel. Whole session not tested yet |
 
 ## Problems found in testing
 
@@ -162,6 +173,11 @@ Found in the stress test on 26 Dec, and fixed:
 
 Noticed and not fixed: small jobs still get a long plan (seven steps to answer one email), and the
 coach sometimes makes up a small detail, such as a 10 cm string.
+
+Found on the live site on 26 Dec:
+
+- **Every answer gave "Something went wrong"** after a push. The site had the new `app.py` but still
+  ran the old `coach.py`. Rebooting the app fixes it. The code was not at fault.
 
 Found while using the app:
 

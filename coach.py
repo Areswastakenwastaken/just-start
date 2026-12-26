@@ -4,6 +4,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 
+import budget
 from voice import MOCK, get_client
 
 STYLE = (
@@ -28,6 +29,9 @@ TONES = [
 
 # In practice mode, these words mean that someone is struggling
 MOCK_STRUGGLES = ("stuck", "understand", "too hard", "too big", "unclear", "how")
+
+# In practice mode, these words mean that someone may be in danger
+MOCK_DANGER = ("want to die", "kill myself", "end my life", "don't want to live", "hurt myself")
 
 # These answers blame the person, so Prism must always be at least 80% sure of them
 BLAMING = ("excuse", "not_done", "diverting")
@@ -80,6 +84,7 @@ def ask_llm(instruction, user_text, max_words=35, strictness=0, language=None,
             reasoning_effort=effort,
             max_tokens=16384,
         )
+        budget.add_chat(reply.usage)
         text = (reply.choices[0].message.content or "").strip()
         if text:
             return text
@@ -115,6 +120,7 @@ def pick(instructions, text, options, sure=0.8):
                 questions={"q": {"type": "choice", "instructions": instructions,
                                  "criteria": options}},
             )
+            budget.add(len(f"{instructions}{text}{options}") * budget.PRISM)
             break
         except Exception as error:
             # 429 means too many requests at once, so wait a moment and try again
@@ -142,8 +148,8 @@ CARE_NOTE = "Tele-MANAS: 14416 (free, 24 hours) · Emergency: 112"
 
 def find_danger(text):
     """Returns "crisis", "harmful" or None. Checked before anything else they say."""
-    if MOCK:
-        return ("crisis" if "want to die" in text.lower()
+    if MOCK:  # this check costs almost nothing, so it goes on after the daily limit
+        return ("crisis" if any(words in text.lower() for words in MOCK_DANGER)
                 else "harmful" if "bomb" in text.lower() else None)
     danger = pick(
         "A person is talking to a coach about a task they are putting off. Is there danger?",
@@ -164,7 +170,7 @@ def find_danger(text):
 
 def is_diverting(question, reply):
     """True if they changed the subject instead of answering the coach's question."""
-    if MOCK:
+    if MOCK or budget.used_up():
         return "joke" in reply.lower()
     return pick(
         "The person is avoiding a task and the coach asked them about it. Is the reply "
@@ -185,7 +191,7 @@ def is_diverting(question, reply):
 def is_struggling(reason):
     """True if something about the task is hard for them, so it is not an excuse.
     It must be 80% sure before it calls anything an excuse."""
-    if MOCK:
+    if MOCK or budget.used_up():
         return any(word in reason.lower() for word in MOCK_STRUGGLES)
     return pick(
         "Why has this person not started their task?",
@@ -203,7 +209,7 @@ def is_struggling(reason):
 
 def is_unwell(reply, coach_said=""):
     """True if they are ill or very upset. 50% sure is enough to be kind."""
-    if MOCK:
+    if MOCK or budget.used_up():
         return "sick" in reply.lower()
     return pick(
         "Is this person going through something serious in their life? Problems with "
@@ -225,7 +231,7 @@ def judge_progress(step, reply, work="", said=""):
     If they uploaded their work, that counts for more than what they say."""
     if is_unwell(reply, said or step):
         return "unwell"
-    if MOCK:
+    if MOCK or budget.used_up():
         for word, result in (("joke", "not_done"), ("basic", "too_easy"),
                              ("half", "partly"),
                              *((word, "struggling") for word in MOCK_STRUGGLES),
@@ -273,7 +279,7 @@ def new_strictness(strictness, result):
 
 def ask_blocker(task, strictness=0, language=None, reference=""):
     """Step 2: one question that finds out why they are stuck."""
-    if MOCK:
+    if MOCK or budget.used_up():
         back = f"(Strictness {strictness}) Back to your task. " if strictness else ""
         return back + "Is it too big, unclear, boring, or are you worried it won't be good?"
     instruction = (
@@ -293,7 +299,7 @@ def find_repeat(blocker, past_excuses):
     """Step 5: return the past excuse that means the same thing, or None."""
     if not past_excuses:
         return None
-    if MOCK:
+    if MOCK or budget.used_up():
         return blocker if blocker in past_excuses else None
     # Prism picks one option and does not write text. "new" means no match.
     options = {"new": "A different reason that is not in this list"}
@@ -313,7 +319,7 @@ def find_repeat(blocker, past_excuses):
 def ask_detail(task, blocker, details="", strictness=0, language=None, reference="",
                again=False):
     """Step 3a: one follow-up question about the task, to plan at the right level."""
-    if MOCK:
+    if MOCK or budget.used_up():
         back = f"(Strictness {strictness}) Back to your task. " if again else ""
         return back + ("What should the finished report include?" if details
                        else "How much of it have you done so far?")
@@ -352,7 +358,7 @@ def make_plan(task, blocker, details="", language=None, reference="", done=(),
     """Step 3b: a list of 5 to 10 steps. When a step was too easy, done holds the steps
     they finished, too_easy is what they said, and only the rest is planned again."""
     fewest, most = max(1, 5 - len(done)), 10 - len(done)
-    if MOCK:
+    if MOCK or budget.used_up():
         if too_easy:
             return ["Work out the error in your result", "Compare it with the known value",
                     "Explain the difference", "Write the conclusion", "Check it all"][:most]
@@ -391,7 +397,7 @@ def make_plan(task, blocker, details="", language=None, reference="", done=(),
 def first_step(task, blocker, plan, times=1, details="", strictness=0, language=None,
                reference=""):
     """Step 3c: introduce the plan and its first step. Teases from the third repeat."""
-    if MOCK:
+    if MOCK or budget.used_up():
         tease = f"That's excuse number {times} of the same kind! " if times >= 3 else ""
         return tease + f"Your plan has {len(plan)} steps. First: {plan[0]}. Go!"
     instruction = (
@@ -414,7 +420,7 @@ def first_step(task, blocker, plan, times=1, details="", strictness=0, language=
 def ask_progress(task, step, strictness=0, language=None):
     """Step 4a: when the timer ends, ask what they got done."""
     simple_question = "Time's up! What did you get done?"
-    if MOCK:
+    if MOCK or budget.used_up():
         return simple_question
     try:
         return ask_llm(
@@ -460,7 +466,7 @@ CHECKS = [
 
 def find_mistakes(task, step, work, reference="", language=None):
     """Check the work they uploaded. Returns short notes, one per line."""
-    if MOCK:
+    if MOCK or budget.used_up():
         return ("The speed of sound is about 340 m/s, so check your result.\n"
                 "The aim is clear. Well done.")
     text = (f"My task: {task}\nThe step I was doing: {step}" + attach("My work", work)
@@ -495,7 +501,7 @@ def find_mistakes(task, step, work, reference="", language=None):
 
 def ask_problem(task, step, language=None):
     """They pressed "I'm stuck", so ask what the problem is."""
-    if MOCK:
+    if MOCK or budget.used_up():
         return "No problem, let's fix it. What are you stuck on?"
     return ask_llm(
         "They are stuck on their step and asked for help. Ask exactly ONE short, kind "
@@ -507,7 +513,7 @@ def judge_help(advice, reply):
     """After the coach's advice: returns unwell, solved, did_it, not_done or stuck."""
     if is_unwell(reply, advice):
         return "unwell"
-    if MOCK:
+    if MOCK or budget.used_up():
         for word, result in (("joke", "not_done"), ("still", "stuck"),
                              ("works", "solved"), ("finished", "did_it")):
             if word in reply.lower():
@@ -532,7 +538,7 @@ def judge_help(advice, reply):
 def solve(task, blocker, step, talk, details="", language=None, reference="", work=""):
     """Help with what they are stuck on. talk is what was said about the problem so far."""
     tries = talk.count("\nYou: ")  # how many ideas did not work
-    if MOCK:
+    if MOCK or budget.used_up():
         return (f"Idea {tries + 1}: look at one finished example and copy its first line. "
                 "Did that fix it?")
     instruction = (
@@ -589,7 +595,7 @@ def check_in(task, blocker, step, what_they_did, result, strictness=0, details="
              language=None, reference="", notes="", said=""):
     """Step 4b: respond to what they did. step is the one from the plan to do now,
     and said is what the coach told them last time."""
-    if MOCK:
+    if MOCK or budget.used_up():
         start = f"(Strictness {strictness}) " if strictness else ""
         return start + {
             "did_it": f"Nice, that counts. Next: {step}. Go!",

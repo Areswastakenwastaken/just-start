@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 
 load_dotenv()  # must come before the imports below, which read settings
 
+import budget
 import coach
 import reader
 import rocket
@@ -330,6 +331,13 @@ def show_care(language):
     coach_says(text)
     st.rerun()
 
+
+# Say so when the replies are not real, or the coach just seems to ignore what people say
+if voice.MOCK:
+    st.html('<p class="practice">Practice mode: the replies are ready-made.</p>')
+elif budget.used_up():
+    st.html('<p class="practice">Practice mode until midnight: today\'s real replies are '
+            'used up, so these are ready-made.</p>')
 
 # The coach's words go in the middle, and the controls in one small panel underneath.
 # The bar for hearing the line again sits in the bottom right corner.

@@ -7,6 +7,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from sarvamai import SarvamAI
 
+import budget
+
 MOCK = os.getenv("MOCK") == "1"  # MOCK=1 runs the app without using any credits
 
 MAX_SECONDS = 30  # the longest recording that Sarvam takes in one go
@@ -32,6 +34,7 @@ def listen(wav_bytes):
         model="saaras:v4",
         mode="transcribe",
     )
+    budget.add(seconds(wav_bytes) * budget.LISTEN)
     return result.transcript.strip(), result.language_code or "en-IN"
 
 
@@ -43,6 +46,8 @@ def seconds(wav_bytes):
 
 def recording_problem(wav_bytes):
     """What is wrong with a recording, in words for the user. None means it is fine."""
+    if budget.used_up() and not MOCK:
+        return "Today's real replies are used up, so I can't listen. Please type instead."
     try:
         if seconds(wav_bytes) > MAX_SECONDS:
             return f"That was over {MAX_SECONDS} seconds. Please say it in shorter parts."
@@ -69,12 +74,13 @@ def dictate(wav_bytes, step, reference=""):
                "language. Do not add, explain or improve anything."},
         context=context,
     )
+    budget.add(seconds(wav_bytes) * budget.LISTEN)
     return result.text.strip()
 
 
 def speak(text, language):
     """Text in, WAV bytes out. Returns None if there is nothing to play."""
-    if MOCK or language not in LANGUAGES.values():
+    if MOCK or budget.used_up() or language not in LANGUAGES.values():
         return None
     result = get_client().text_to_speech.convert(
         text=text[:2500],
@@ -82,6 +88,7 @@ def speak(text, language):
         model="bulbul:v3",
         speaker="shubh",  # TODO: try other voices
     )
+    budget.add(len(text[:2500]) * budget.SPEAK)
     return base64.b64decode(result.audios[0])
 
 
@@ -89,13 +96,17 @@ def translate(text, language_name):
     """Put a line the coach already said into another language."""
     if MOCK:
         return f"[{language_name}] {text}"
+    if budget.used_up():
+        return text
+    text = " ".join(text.split())[:1000]  # it stops at a new line, and at 1,000 letters
     result = get_client().text.translate(
-        input=" ".join(text.split())[:1000],  # it stops at a new line, and at 1,000 letters
+        input=text,
         source_language_code="auto",
         target_language_code=LANGUAGES[language_name],
         model="mayura:v1",
         mode="modern-colloquial",  # everyday speech, not formal
     )
+    budget.add(len(text) * budget.TRANSLATE)
     return result.translated_text
 
 
