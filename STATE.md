@@ -36,6 +36,7 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `5a1c4ee` | 26 Dec, 20:00 | Struggling is not an excuse: the coach solves the problem first, then returns to the same step. New "I'm stuck" button. Waits and retries when Sarvam is busy | `coach.py`, `app.py`, `store.py` |
 | `8a19e9c` | 26 Dec, 20:38 | Job application page, added by a teammate (debeloper2006): drafts an email from a CV and a job post. Runs separately with `streamlit run jobs.py` | `jobs.py` (new) |
 | `0953a62` | 26 Dec, 22:24 | Honest CV advice, more notes with the worst first, checks retry instead of failing, questions get answered first, newer copies of a file are checked by themselves. Separate checks for meaning and for grammar, and a numbered notes list | `coach.py`, `app.py`, `style.css` |
+| next | 26 Dec | "Say it instead of typing": say a draft out loud and get tidy text (Sarvam Dictate). New README with pictures | `voice.py`, `app.py`, `style.css`, `README.md`, `docs/` (new) |
 
 Things to know before going back:
 
@@ -107,6 +108,7 @@ An online restart can still wipe saved history.
 | Real Word file | Read correctly in 3 seconds (a one-page CV with a table) |
 | Checking a made-up CV with real Sarvam | All 4 planted mistakes found in the last 4 checks. No false alarms in the last 7 checks of a corrected CV |
 | Finding planted errors in PDFs with real Sarvam | 24 of 30 before the change. After it: 30 of 30 on the same essays, and all of them on six new ones, one in Hindi. No false alarms on two clean essays |
+| Dictate with real Sarvam | Works on one English and one Hinglish clip, both made by computer. Not tried with a real person's voice yet |
 | Real handwriting | **Not tested yet** |
 | Fresh install on Windows, practice mode | Works |
 | Setup on a Mac | Not tested yet |
@@ -155,14 +157,13 @@ Found while using the app:
 
 ## Ideas for later: more Sarvam products
 
-Not started. Testing the current version comes first.
+Dictate is done. The others are not started. Testing the current version comes first.
 
-- Already used: Sarvam 105B and Prism (both through Token Factory), Saaras, Bulbul, Mayura
-  and Document AI.
-- **Dictate**, "Say your first draft": talk for up to 30 seconds and get clean text to copy.
-  Small job, best fit. 0.50 rupees a minute.
+- Already used: Sarvam 105B and Prism (both through Token Factory), Saaras, Bulbul, Mayura,
+  Document AI and Dictate.
 - **Content Studio**: dub the demo video into Hindi or Tamil. No code. It could also clone a
-  teammate's voice for the coach, with their permission.
+  teammate's voice for the coach, with their permission. Dubbing costs 40 rupees a minute
+  for each language, so about 120 for the 3-minute demo.
 - **Voice Agents**, a "Talk it through" button: a live conversation. Big job, about 3.50
   rupees a minute, and it would not know the user's excuses or fuel without extra work.
 - **Cowork** does not fit inside the app. Ask on Discord whether using it to plan counts.
@@ -172,7 +173,7 @@ Not started. Testing the current version comes first.
 1. Everyone tests with real replies and reports problems. Handwriting and the
    microphone matter most, because nobody has tried them in this version.
 2. Fix the important problems first.
-3. Build Dictate if there is time, then go live, when the team is ready.
+3. Go live, when the team is ready.
 4. Prepare the demo, and check Discord for the final submission details.
 5. Commit something every day: the leaderboard counts daily commits.
 

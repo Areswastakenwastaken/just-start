@@ -25,6 +25,8 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    Struggling is not an excuse either. Someone who is stuck, or presses "I'm stuck", goes to
    the help stage, which has no timer. The coach suggests a fix, tries another if that
    fails, and then returns to the same step. It must be 80% sure before it blames anyone.
+   "Say it instead of typing" pauses the timer and turns speech into a tidy draft (Dictate).
+   They can edit it, copy it or have it checked. It must stay in the user's own words.
 5. It remembers excuses, but never counts a real struggle as one: "third time you've said you'll do it after dinner." It
    teases from the third time on. (built)
 6. Each step comes with a practical tip. (built)
@@ -56,7 +58,8 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `reader.py`: turns an uploaded file into text. Text files are free to open; Sarvam
   reads PDFs, Word files and photos
 - `app.py`: Streamlit page, timer and stages (task -> blocker -> details
-  -> timer -> check_in, which loops back to timer. Someone stuck goes to help first)
+  -> timer -> check_in, which loops back to timer. Someone stuck goes to help first, and
+  draft is for saying the work out loud)
 - `store.py`: history in JSON files, points. Online, a cookie gives each visitor their
   own file in `histories/`. On your own computer it is always `history.json`
 - `rocket.py`: the rocket trip: its list of places and the facts it passes
@@ -77,6 +80,8 @@ and say so if another file has to change.
   `reasoning_effort="none"` (`None` does not turn it off). Without it a reply takes about
   half a second instead of 5 to 10. Plans and checking work use "low". Solving a problem
   uses "high", because "low" sometimes gave wrong sums. Thinking tokens count towards `max_tokens`, so a low limit can return empty content.
+- Dictate: `client.dictate.transcribe`, clips up to 30 seconds. `text` is the tidy version and
+  `transcript` is what it heard. `mode="codemix"` keeps English words in English letters.
 - Text to speech: `bulbul:v3`. The parameter is `language_code`, NOT
   `target_language_code`. Max 2,500 characters, 11 languages.
 - Prism: `client.decisions.create`, model `sarvam-prism`. A `choice` question matches

@@ -29,6 +29,7 @@ if not voice.MOCK and not os.getenv("SARVAM_API_KEY"):
 # The app moves through these stages: task -> blocker -> details -> timer -> check_in
 # After check_in it goes back to timer with the next step, until the plan is finished.
 # Someone who is stuck goes to the help stage first, and then back to the same step.
+# In the draft stage they say their work out loud instead of typing it.
 s = st.session_state
 if "stage" not in s:
     s.stage = "task"
@@ -203,11 +204,36 @@ def carry_on(result, what_they_said, work=""):
     start_timer(coach.check_in(s.task, s.blocker, plan[at], what_they_said, result,
                                s.strictness, s.details, language=chosen,
                                reference=reference, notes=s.notes, said=s.step))
+    if at != s.at:
+        s.pop("draft", None)  # the next step starts with an empty draft
     s.plan, s.at = plan, at
     s.pop("work", None)  # a file from the help stage is not needed any more
     if result in ("did_it", "last", "partly"):
         reason = "Good try." if result == "partly" else "Step done."
         s.reward = give_points(store.STEP_POINTS, reason)
+
+
+def add_to_draft(recording):
+    """Turn what they said into tidy text, and put it after what is already there."""
+    if voice.seconds(recording) > voice.MAX_SECONDS:
+        s.draft_warning = "That was over 30 seconds. Say it in shorter parts, and I'll join them."
+        return
+    text = voice.dictate(recording, s.plan[s.at], s.get("reference", ""))
+    if text:
+        s.draft = f"{s.get('draft', '')}\n\n{text}".strip()
+    else:
+        s.draft_warning = "I didn't catch that. Please record it again."
+
+
+def copy_button():
+    """Copies the draft, so they can paste it into their own document."""
+    st.html("""<button class="copy">Copy</button><script>
+        const button = document.querySelector(".copy");
+        button.onclick = async () => {
+            await navigator.clipboard.writeText(
+                document.querySelector(".st-key-panel textarea").value);
+            button.textContent = "Copied";
+        };</script>""", unsafe_allow_javascript=True)
 
 
 def show_plan():
@@ -334,6 +360,44 @@ with st.container(key="panel"):
                 st.rerun()
             if right.button("I'm done early", type="tertiary", width="stretch"):
                 end_timer()
+                st.rerun()
+            if st.button("Say it instead of typing", icon=":material/mic:", type="tertiary",
+                         width="stretch"):
+                s.time_left = s.ends_at - time.time()  # the timer waits while they talk
+                s.stage = "draft"
+                st.rerun()
+
+        elif s.stage == "draft":
+            show_line(s.plan[s.at], note="Say it however it comes out. I'll tidy it up, "
+                                         "and you can record more than once.")
+            s.setdefault("takes", 0)
+            recording = st.audio_input("Record your draft", key=f"take_{s.takes}",
+                                       label_visibility="collapsed")
+            if recording:
+                with st.spinner("Tidying up your words..."):
+                    add_to_draft(recording.getvalue())
+                s.takes += 1  # a new key empties the recorder for the next part
+                st.rerun()
+            if "draft_warning" in s:
+                st.warning(s.pop("draft_warning"))
+            if s.get("draft"):
+                s.draft = st.text_area("Your draft", s.draft, height=130,
+                                       label_visibility="collapsed")
+            check, copy, back = st.columns(3)
+            if s.get("draft"):
+                with copy:
+                    copy_button()
+            if back.button("Back to my step", type="tertiary", width="stretch"):
+                s.ends_at = time.time() + max(s.time_left, 60)
+                s.stage = "timer"
+                st.rerun()
+            if s.get("draft") and check.button("Check my draft", type="tertiary",
+                                               width="stretch"):
+                with st.spinner("Reading your draft..."):
+                    said = "Here is my work."
+                    result = coach.judge_progress(s.plan[s.at], said, s.draft, s.step)
+                    # They wrote something, so this is never counted as an excuse
+                    carry_on("did_it" if result == "did_it" else "partly", said, s.draft)
                 st.rerun()
 
         elif s.stage == "check_in":

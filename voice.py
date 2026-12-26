@@ -1,10 +1,14 @@
 """PERSON 1: voice in and voice out."""
 import base64
+import io
 import os
+import wave
 
 from sarvamai import SarvamAI
 
 MOCK = os.getenv("MOCK") == "1"  # MOCK=1 runs the app without using any credits
+
+MAX_SECONDS = 30  # the longest recording that Sarvam takes in one go
 
 # Bulbul v3 speaks these languages. For others the app shows text only.
 LANGUAGES = {
@@ -28,6 +32,30 @@ def listen(wav_bytes):
         mode="transcribe",
     )
     return result.transcript.strip(), result.language_code or "en-IN"
+
+
+def seconds(wav_bytes):
+    """How long a recording is."""
+    with wave.open(io.BytesIO(wav_bytes)) as clip:
+        return clip.getnframes() / clip.getframerate()
+
+
+def dictate(wav_bytes, step, reference=""):
+    """Audio in, tidy written text out: no "umm", and with punctuation. The words stay
+    their own. listen() is for talking to the coach, this is for writing out loud."""
+    if MOCK:
+        return "Honey bees live in large groups called colonies. Each one has a single queen."
+    context = {"text": f"A student is saying a first draft out loud. Their step: {step}"[:2000]}
+    if reference:
+        context["reference"] = reference[:50_000]  # helps it spell names and terms
+    result = get_client().dictate.transcribe(
+        file=("clip.wav", wav_bytes, "audio/wav"),
+        mode="codemix",  # keeps English words in English letters when languages are mixed
+        style={"preset": "clean", "rules": "Keep the speaker's own words, order and "
+               "language. Do not add, explain or improve anything."},
+        context=context,
+    )
+    return result.text.strip()
 
 
 def speak(text, language):
