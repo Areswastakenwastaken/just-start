@@ -5,38 +5,84 @@ What the app is and how it works: see `CLAUDE.md`. How to run it: see `README.md
 
 ## Right now
 
-- All the planned features are built, and the app runs locally at http://localhost:8501.
-- Going live with a public link is **on hold**.
-- The newest change lets people upload files (see below).
+- **The team is testing the current version**, each with their own Sarvam key. See
+  `TESTING.md`. No results have been added here yet.
+- All the planned features are built and on GitHub, including file uploads.
+- The current version is `d31a7c9`. The version history below shows how we got here and
+  how to go back.
+- The app runs locally at http://localhost:8501. Going live with a public link is
+  **on hold**.
 
-## Newest change: file uploads
+## Version history
 
-The answer box has a + button. A file sent before the timer is reference material. A file
-sent at the check-in is the user's work, which the coach checks for mistakes.
+Every version is saved in Git, so we can return to any of them. The newest is at the bottom.
+All ten were checked on 26 December: each one starts and reaches the timer in practice mode.
 
-- Files: `reader.py` (new), `coach.py`, `app.py`
-- Tested in practice mode, in a browser, and with real Sarvam on two made-up pages.
-- Checking a file takes about 30 seconds, and longer in Hindi.
+| Version | Saved | What changed | Files |
+|---|---|---|---|
+| `f9f98f9` | 25 Dec, 13:24 | First version: blocker question, first step, timer, spoken check-in. Real replies were sometimes empty | all |
+| `e5a38b4` | 25 Dec, 13:42 | Fixed the empty replies | `coach.py` |
+| `d1eb45d` | 25 Dec, 13:47 | Excuse memory: notices repeated excuses and teases from the third | `coach.py`, `store.py`, `app.py` |
+| `f8be0db` | 25 Dec, 13:50 | A practical tip with each step, and help when stuck | `coach.py` |
+| `02fa327` | 25 Dec, 13:55 | Gets stricter when steps are skipped, kind when unwell. **Last version with the simple page** | `coach.py`, `app.py` |
+| `6a2888a` | 25 Dec, 18:53 | Rocket trip, points, language menu and one answer box for voice and typing | `rocket.py`, `trip.html`, `style.css` (all new), `.streamlit/config.toml`, `app.py`, `coach.py`, `store.py`, `voice.py` |
+| `72cf7c3` | 25 Dec, 19:08 | Coach's words in the centre, livelier scene, NEXT box and side scale removed | `app.py`, `style.css`, `trip.html` |
+| `7c5240e` | 25 Dec, 19:21 | Renamed from Just Start to Unstuck | `app.py`, `trip.html`, notes |
+| `b17739d` | 26 Dec, 13:43 | Separate history for each online visitor. Fuel resets at midnight Indian time | `store.py`, `app.py`, `requirements.txt`, `.gitignore` |
+| `d31a7c9` | 26 Dec, 13:59 | File uploads: reference material and checking work. Tester guide | `reader.py` (new), `coach.py`, `app.py`, `TESTING.md` |
 
-## Before that: separate history for each visitor
+Things to know before going back:
 
-Online, each visitor gets their own fuel and excuses, recognised by a cookie. On your own
-computer nothing changes. Fuel now resets at midnight Indian time.
+- `e5a38b4` is the last version recorded as fully used with real replies and the microphone.
+- Do not put anything older than `b17739d` online. In those, all visitors share one history,
+  so they could hear about each other's excuses.
 
-- Files: `store.py`, `app.py`, `.gitignore`, `requirements.txt`, `CLAUDE.md`
-- Tested in practice mode and in a real browser, but not on Streamlit's servers.
-- Do not put a version from before this change online. In those, all visitors share one
-  history, so they could hear about each other's excuses.
+### If a change breaks something
+
+The easy way is to ask Claude: "Version X worked and version Y broke it. Read STATE.md and
+help me go back." To do it by hand, commit or set aside unfinished work first. Your `.env`
+and saved history are not touched. Restart the app after each step.
+
+1. **Look at an old version** without changing anything, then return to the newest:
+
+       git switch --detach 7c5240e
+       git switch main
+
+2. **Undo one change** and keep everything else. This can clash with later changes to the
+   same lines. If it does, `git revert --abort` cancels it.
+
+       git revert --no-edit d31a7c9
+
+3. **Take the whole app back** to an old version. The last two commands keep these notes and
+   save the result as a new version, so nothing is lost and you can change your mind.
+
+       git restore --source=7c5240e --staged --worktree -- .
+       git restore --source=main --staged --worktree -- STATE.md
+       git commit -m "Go back to 7c5240e because ..."
+
+Never use `git reset --hard` or `git push --force`: they can delete the team's work.
+
+### Adding to this list
+
+Add a row for every change to the app, with the files it touched. A version only gets its
+number once it is committed, so write "next" and fill in the number afterwards.
+`git log --oneline` lists them all.
 
 ## To go live
 
-1. Make sure the change above is on GitHub (`git status` shows if a push is needed).
+1. Fix the important problems found in testing, and push.
 2. On https://share.streamlit.io, create an app from this repo: branch `main`, file `app.py`.
 3. In its Secrets box, set `SARVAM_API_KEY`, `MOCK = "1"` and `TIMER_SECONDS = "300"`.
 4. Check the link, including that a refresh keeps your fuel.
 5. Set `MOCK = "0"` for real replies. Every visitor then spends the team's credits.
 
 An online restart can still wipe saved history.
+
+## Good to know
+
+- Checking a file takes about 30 seconds, and longer in Hindi. Use a short file in a demo.
+- In practice mode, PDFs, Word files and photos give a canned result.
+- The visitor cookie worked in a real browser, but is not tested on Streamlit's servers.
 
 ## Tested and not tested
 
@@ -48,7 +94,13 @@ An online restart can still wipe saved history.
 | Excuse matching with real Prism | Works on 12 examples |
 | Reading files and finding mistakes with real Sarvam | Works on a PDF and a photo-style page |
 | Real handwriting and Word files | **Not tested yet** |
+| Fresh install on Windows, practice mode | Works |
+| Setup on a Mac | Not tested yet |
 | Live link | Not tested yet |
+
+## Problems found in testing
+
+None added yet. For each one, note what happened, who found it and whether it is fixed.
 
 ## Decisions
 
@@ -74,9 +126,11 @@ Not started. Testing the current version comes first.
 
 ## Next steps
 
-1. The whole team tests the current version with real replies. See `TESTING.md`.
-2. Go live, when the team is ready.
-3. Prepare the demo, and check Discord for the final submission details.
-4. Commit something every day: the leaderboard counts daily commits.
+1. Everyone tests with real replies and reports problems. Handwriting, Word files and the
+   microphone matter most, because nobody has tried them in this version.
+2. Fix the important problems first.
+3. Build Dictate if there is time, then go live, when the team is ready.
+4. Prepare the demo, and check Discord for the final submission details.
+5. Commit something every day: the leaderboard counts daily commits.
 
 Deadline: 12 AM IST on 30 December, so 29 December is the last full day.

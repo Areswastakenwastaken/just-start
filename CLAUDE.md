@@ -89,4 +89,6 @@ and say so if another file has to change.
 - Test with `MOCK=1` and `TIMER_SECONDS=10` first to save credits.
 - Make one small change at a time, and explain it in simple terms. The team knows
   basic Python and must be able to explain the code to judges.
+- After every change to the app, add a row to the version history in `STATE.md`, so the
+  team can go back if something breaks. `STATE.md` also explains how to go back.
 - Out of scope: logins, calendar sync, a mobile app.
