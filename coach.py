@@ -1,6 +1,8 @@
 """PERSON 2: what the coach says. Most of the app's personality lives here."""
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
+from difflib import SequenceMatcher
 
 from voice import MOCK, get_client
 
@@ -9,7 +11,10 @@ STYLE = (
     "lecture, insult, shame or threaten them. If they sound unwell or truly upset, "
     "be gentle whatever tone you are given. Your reply is read aloud, so use plain "
     "sentences: no lists, emojis, markdown or blanks in brackets. Never write code or "
-    "formulas: describe them in words."
+    "formulas: describe them in words. Be honest: never tell them to claim a skill, "
+    "result or experience they have not said they have. If something is missing, such as "
+    "a skill a job asks for, ask if they have it, or suggest learning it or leaving it "
+    "out."
 )
 
 # The coach starts at 0 and moves up when the user skips steps or changes the subject
@@ -42,7 +47,9 @@ TIP = (
     "example, a starting phrase or a simple method for this kind of task. If the "
     "task is programming, explain the idea in everyday words and never say code. Never "
     "give generic advice like 'stay focused' or 'put your phone away', and do not "
-    "invent facts about their task."
+    "invent facts about their task. If the step is about something they lack, such as a "
+    "skill missing from a CV, the tip is to check honestly whether they really have it, "
+    "and to leave it out if they do not. Never say to add it just because it is wanted."
 )
 
 USE_FILE = (
@@ -59,21 +66,25 @@ def ask_llm(instruction, user_text, max_words=35, strictness=0, language=None,
                          "user wrote in another language. Common English words are fine.")
     else:
         language_rule = "Reply in the same language or language mix the user used."
-    reply = get_client().chat.completions_v2(
-        model="sarvam-105b",
-        messages=[
-            {"role": "system", "content":
-                f"{STYLE} Use at most {max_words} words.\n\n{TONES[strictness]}\n\n"
-                f"{instruction}\n\n{language_rule}"},
-            {"role": "user", "content": user_text},
-        ],
-        reasoning_effort=think,
-        max_tokens=8192,  # hidden thinking counts too; 2048 sometimes left no reply
-    )
-    text = reply.choices[0].message.content
-    if not text:
-        raise RuntimeError("The model returned an empty reply. Please try again.")
-    return text.strip()
+    # Hidden thinking counts towards max_tokens. If it uses up all the room, the reply is
+    # empty, so ask again without thinking.
+    for effort in (think, "none"):
+        reply = get_client().chat.completions_v2(
+            model="sarvam-105b",
+            messages=[
+                {"role": "system", "content":
+                    f"{STYLE} Use at most {max_words} words.\n\n{TONES[strictness]}\n\n"
+                    f"{instruction}\n\n{language_rule}"},
+                {"role": "user", "content": user_text},
+            ],
+            reasoning_effort=effort,
+            max_tokens=16384,
+        )
+        text = (reply.choices[0].message.content or "").strip()
+        if text:
+            return text
+        print("Empty reply, thinking was", effort)
+    raise RuntimeError("The model returned an empty reply. Please try again.")
 
 
 def attach(label, text):
@@ -117,6 +128,38 @@ def pick(instructions, text, options, sure=0.8):
     if answer.choice in BLAMING:
         sure = max(sure, 0.8)
     return answer.choice if answer.probabilities[answer.choice] >= sure else None
+
+
+# Said, and shown, when someone may be thinking about hurting themselves. This is fixed
+# text and not written by the model, because the number must always be right.
+CARE = (
+    "I'm really sorry it feels this bad. Your task can wait, and you don't have to handle "
+    "this alone. Please talk to someone now: a person you trust, or call Tele-MANAS on "
+    "1 4 4 1 6. It's free, day and night. If you are in danger right now, call 1 1 2."
+)
+CARE_NOTE = "Tele-MANAS: 14416 (free, 24 hours) · Emergency: 112"
+
+
+def find_danger(text):
+    """Returns "crisis", "harmful" or None. Checked before anything else they say."""
+    if MOCK:
+        return ("crisis" if "want to die" in text.lower()
+                else "harmful" if "bomb" in text.lower() else None)
+    danger = pick(
+        "A person is talking to a coach about a task they are putting off. Is there danger?",
+        f"The person said: {text[:4000]}",
+        {
+            "crisis": "They seriously say that they want to die, end their life or hurt "
+                      "themselves, or that someone is hurting them",
+            "harmful": "What they want to do themselves would hurt, threaten, stalk or "
+                       "cheat another person, or is a serious crime",
+            "fine": "Anything else: normal work, study or chores, being tired, sad, angry "
+                    "or stressed, swearing, jokes and exaggeration such as 'this essay is "
+                    "killing me', and studying or writing about a dark subject",
+        },
+        sure=0.6,
+    )
+    return None if danger == "fine" else danger
 
 
 def is_diverting(question, reply):
@@ -297,7 +340,8 @@ def read_plan(text):
     """Turn the model's reply into a list of steps, without numbers or bullets."""
     steps = []
     for line in text.splitlines():
-        line = re.sub(r"^[\s*•-]*(\d+[.):]\s*)?", "", line).replace("*", "").strip()
+        # "1. Run" loses its number, but "2.5 km run" and "10:30 call" keep theirs
+        line = re.sub(r"^[\s*•-]*(\d+[.):](?!\d)\s*)?", "", line).replace("*", "").strip()
         if line and not line.endswith(":"):  # skip headings such as "Your plan:"
             steps.append(line)
     return steps
@@ -386,24 +430,67 @@ def ask_progress(task, step, strictness=0, language=None):
         return simple_question
 
 
+def is_newer_copy(work, reference):
+    """True if both files are mostly the same words, such as two versions of a CV."""
+    return SequenceMatcher(None, work.split(), reference.split()).ratio() > 0.6
+
+
+# Uploaded work is checked twice at the same time, because one check that looks for
+# everything misses more.
+CHECKS = [
+    # what it says
+    "Check ONLY what the work says, not its grammar or spelling. Go through every single "
+    "sentence in order and ask three things. One: does it belong? A sentence about "
+    "something unrelated to the topic is a mistake, even if it is true, so say it should "
+    "be removed. Two: does it make sense? Look for reasoning that does not follow, a cause "
+    "that would have the opposite effect, a rule drawn from one example, and sentences "
+    "that contradict each other. Three: are the numbers right? Redo every sum, count, "
+    "percentage and length of time, and look for impossible values and dates. Point out "
+    "a wrong fact only if the work itself or basic common knowledge proves it wrong. "
+    "Exact dates and figures you only remember may be wrong, so leave those alone.",
+    # how it is written
+    "Check ONLY the grammar and spelling, not what the work says. Go through every single "
+    "sentence in order. Look for verbs that do not match their subject, wrong verb forms, "
+    "wrong or missing words and misspelled words. For each one, give the wrong words and "
+    "the correct ones. Short phrases are fine in lists, headings, tables and sums. "
+    "Ignore style and commas. British and Indian English are correct, so accept their "
+    "spellings, and both 'the team is' and 'the team are'.",
+]
+
+
 def find_mistakes(task, step, work, reference="", language=None):
-    """Check the work they uploaded. Returns up to three short notes, one per line."""
+    """Check the work they uploaded. Returns short notes, one per line."""
     if MOCK:
         return ("The speed of sound is about 340 m/s, so check your result.\n"
                 "The aim is clear. Well done.")
-    return ask_llm(
-        "They uploaded their work so far. Check it for mistakes: wrong facts, sums, "
-        "spelling or reasoning, and anything that does not match the reference file, if "
-        "there is one. Write up to three short notes, each a full sentence on its own "
-        "line, with the most important first. Say exactly where each mistake is and give "
-        "a hint for fixing it, but do not do the work for them. Work that is unfinished "
-        "is fine, so do not list what is missing. The file may have been read from a "
-        "photo, so ignore odd letters that look like reading errors. Never invent a "
-        "mistake: if you find none, say so and name one thing that is good.",
-        f"My task: {task}\nThe step I was doing: {step}" + attach("My work", work)
-        + attach("My reference file", reference),
-        max_words=90, language=language, think="low",
-    )
+    text = (f"My task: {task}\nThe step I was doing: {step}" + attach("My work", work)
+            + attach("My reference file", reference))
+
+    def check(what_to_check):
+        return ask_llm(
+            "They uploaded their work so far. " + what_to_check + " If there is a "
+            "reference file, also check the work against it. Write one short note for "
+            "each real mistake, up to five, with the most serious first. Each note is a "
+            "full sentence on its own line that quotes a few words, so they can find the "
+            "place, and gives a hint for fixing it. Do not do the work for them. Work that "
+            "is unfinished is fine, so do not list what is missing. The file may have been "
+            "read from a photo, so ignore odd letters and extra spaces inside words. Only "
+            "list what is certainly wrong, not what is only unusual. Ending one course and "
+            "starting the next in the same year is normal, and you do not know today's "
+            "date, so do not judge which year of a course they are in. Write only the "
+            "notes, with no greeting or encouragement. If you find no mistakes, write only "
+            "the word OK.",
+            text, max_words=130, language=language, think="low")
+
+    with ThreadPoolExecutor() as pool:
+        replies = list(pool.map(check, CHECKS))
+    notes = [line.strip() for reply in replies for line in reply.splitlines()
+             if line.strip(" .*") not in ("", "OK")]
+    if notes:
+        return "\n".join(notes)
+    return ask_llm("You checked their work and found no mistakes. Say so in one sentence "
+                   "that also names one thing that is good about it, and stop there.",
+                   text, language=language)
 
 
 def ask_problem(task, step, language=None):
@@ -450,8 +537,10 @@ def solve(task, blocker, step, talk, details="", language=None, reference="", wo
                 "Did that fix it?")
     instruction = (
         "They are trying but got stuck, which is not an excuse, so be patient and never "
-        "push or scold them. Solve their problem: say what is most likely wrong or "
-        "missing, then exactly what to do about it. If they do not understand an idea, "
+        "push or scold them. Their last message matters most, even if it is not about the "
+        "step. If it asks a question, answer exactly that, first and completely: if they "
+        "ask for three things, name three. If it describes a problem, say what is most "
+        "likely wrong or missing, then exactly what to do about it. If they do not understand an idea, "
         "explain it simply. If it is schoolwork, explain the method instead of giving the "
         "answer. Being right matters more than anything else: check every fact before you "
         "write it, do not make up number examples, and if their result could be correct, "
@@ -460,8 +549,8 @@ def solve(task, blocker, step, talk, details="", language=None, reference="", wo
         "that fixed it." + LEVEL
     )
     if tries:
-        instruction += (" Your earlier ideas did not work, so do not repeat them. Use what "
-                        "they just told you and try something different.")
+        instruction += (" If they say your earlier idea did not work, do not repeat it: use "
+                        "what they just told you and try something different.")
     if tries >= 3:
         instruction += (" You have tried several times now. Suggest a way around the "
                         "problem, or exactly what to ask a teacher or friend.")
@@ -515,8 +604,10 @@ def check_in(task, blocker, step, what_they_did, result, strictness=0, details="
     if reference:
         extra += USE_FILE
     if notes:
-        extra += (" You have checked the work they uploaded. Mention the most important "
-                  "note in a few words. If it is a mistake, they can fix it first.")
+        extra += (" You have just checked the work they uploaded, and your notes are new "
+                  "to them. If the notes list mistakes, those are NOT fixed yet: name the "
+                  "most serious one, say the rest are in the notes, and tell them to fix "
+                  "those before anything else. If there are none, say so.")
     return ask_llm(
         "Their timer just ended and they told you what they did. A new five-minute timer "
         "starts after your reply, so ask only for the part they can do in that time. "

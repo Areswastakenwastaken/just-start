@@ -59,8 +59,15 @@
 .st-key-panel :is(.stButton, .stPopover) button p { font-size: .82rem; }
 .st-key-panel [data-testid="stHorizontalBlock"] { gap: 6px; }
 
-/* The list of steps. Long lines line up after the tick */
+/* The list of steps, and the notes. Long lines line up after the tick or number */
 .plan p { margin: 0 0 .55rem; padding-left: 1.3em; text-indent: -1.3em; font-size: .85rem; line-height: 1.35; }
+
+/* Saying a draft out loud: the recorder, the text and the Copy button */
+.st-key-panel [data-testid="stAudioInput"] > div { border-radius: 0; background: #16204a; }
+.st-key-panel textarea { font-size: .9rem; line-height: 1.45; }
+.copy { width: 100%; min-height: 1.9rem; padding: 0; border: 0; background: none; color: inherit;
+  font: inherit; font-size: .82rem; cursor: pointer; transition: color .25s; }
+.copy:hover { color: #58e6ff; }
 
 /* Good news appears at the top, in the middle */
 [data-testid="stToastContainer"] { left: 0 !important; right: 0 !important; top: 16px !important; margin: 0 auto; align-items: center; }
@@ -86,3 +93,5 @@
 }
 
 @media (max-width: 600px) { .st-key-coach { top: 38%; } }  /* phones: long lines need more room above the rocket */
+/* The draft makes the panel tall, so the step moves up out of its way */
+.stApp:has(.st-key-panel [data-testid="stTextArea"]) .st-key-coach { top: 22%; }

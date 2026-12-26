@@ -34,6 +34,10 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `de38724` | 26 Dec, 19:34 | Two follow-up questions, then a plan of 5 to 10 steps at the user's level. "Too basic" makes the plan harder instead of counting as an excuse. Much faster replies. Fuel is now 5 a step and 35 for finishing | `coach.py`, `app.py`, `style.css`, `store.py`, `rocket.py` |
 | `7697c56` | 26 Dec, 19:34 | Two stops before the Space Station: Mount Everest (10 fuel, two steps) and the ionosphere (20). The Space Station moved from 10 to 30. The sky stays blue for longer | `rocket.py`, `trip.html` |
 | `5a1c4ee` | 26 Dec, 20:00 | Struggling is not an excuse: the coach solves the problem first, then returns to the same step. New "I'm stuck" button. Waits and retries when Sarvam is busy | `coach.py`, `app.py`, `store.py` |
+| `8a19e9c` | 26 Dec, 20:38 | Job application page, added by a teammate (debeloper2006): drafts an email from a CV and a job post. Runs separately with `streamlit run jobs.py` | `jobs.py` (new) |
+| `0953a62` | 26 Dec, 22:24 | Honest CV advice, more notes with the worst first, checks retry instead of failing, questions get answered first, newer copies of a file are checked by themselves. Separate checks for meaning and for grammar, and a numbered notes list | `coach.py`, `app.py`, `style.css` |
+| `1d7a17a` | 26 Dec, 22:42 | "Say it instead of typing": say a draft out loud and get tidy text (Sarvam Dictate). New README with pictures | `voice.py`, `app.py`, `style.css`, `README.md`, `docs/` (new) |
+| `360d55d` | 26 Dec, 23:20 | Fixes from the stress test: help for someone in danger, answers no longer lost, safer history file, clearer error messages, page limit for PDFs. Details under "Problems found in testing" | `app.py`, `coach.py`, `voice.py`, `reader.py`, `store.py`, `.gitignore` |
 
 Things to know before going back:
 
@@ -102,7 +106,14 @@ An online restart can still wipe saved history.
 | Solving a problem with real Sarvam | 11 of 11 answers looked right after the fix. An earlier version got a sum wrong, so check important facts |
 | Excuse matching with real Prism | Works on 12 examples |
 | Reading files and finding mistakes with real Sarvam | Works on a PDF and a photo-style page |
-| Real handwriting and Word files | **Not tested yet** |
+| Real Word file | Read correctly in 3 seconds (a one-page CV with a table) |
+| Checking a made-up CV with real Sarvam | All 4 planted mistakes found in the last 4 checks. No false alarms in the last 7 checks of a corrected CV |
+| Finding planted errors in PDFs with real Sarvam | 24 of 30 before the change. After it: 30 of 30 on the same essays, and all of them on six new ones, one in Hindi. No false alarms on two clean essays |
+| Dictate with real Sarvam | Works on one English and one Hinglish clip, both made by computer. Not tried with a real person's voice yet |
+| Stress test in practice mode | 333 random sessions with odd inputs, about 4,300 actions, no crashes |
+| Many people at once with real Sarvam | 40 at the same time worked for chat, voice and listening, all under 2 seconds. Prism was not tried |
+| Spotting someone in danger with real Prism | 10 of 10 found in four languages. No false alarms on 30 harmless lines such as "this essay is killing me". 5 of 6 harmful plans refused |
+| Real handwriting | **Not tested yet** |
 | Fresh install on Windows, practice mode | Works |
 | Setup on a Mac | Not tested yet |
 | Live link | Not tested yet |
@@ -110,6 +121,49 @@ An online restart can still wipe saved history.
 ## Problems found in testing
 
 For each one, note what happened, who found it and whether it is fixed.
+
+Found with a made-up CV on 26 Dec, and all fixed:
+
+- **The coach told someone to add a skill they never said they had.** It now asks if they
+  really have it, or suggests learning it or leaving it out.
+- **Checking work sometimes failed** with "The model returned an empty reply". Thinking used
+  up all its room. It now has twice the room, and tries again without thinking if needed.
+- **Three notes could leave out the worst mistake.** Now up to ten, most serious first.
+- **In the help stage it did not always answer the question asked.** It now does that first.
+- **A corrected CV was compared with the old copy**, as if the old one were right. The app now
+  notices when a file is a newer copy of the first one, and checks it by itself.
+
+Found with essays full of planted errors on 26 Dec, and fixed:
+
+- **Half of the sentences that did not belong were missed**, and some grammar mistakes too. One
+  check was looking for everything at once. Now there are two: meaning, and language.
+- **A true fact about the Taj Mahal was called wrong.** It now leaves alone exact dates and
+  figures that it only remembers.
+
+Found in the stress test on 26 Dec, and fixed:
+
+- **Someone who said they did not want to live got a question about honey bees.** Now the task
+  stops and the app shows a fixed message with Tele-MANAS (14416) and 112. The words are not
+  written by the model, so the numbers are always right.
+- **It made a plan for finding out where someone's ex lives.** It now refuses plans that would
+  hurt someone. It missed one short Hinglish line about beating someone up.
+- **A damaged history file stopped the app from opening**, and two tabs saving at the same moment
+  could damage it. Saving is now safe, and a damaged file is kept under another name.
+- **Clicking something while the coach was thinking lost your answer.** It is now remembered.
+  If a reply fails, a "Try again" button sends the same answer and file.
+- **A muted microphone was heard as "yes" in Tamil.** The app now says it heard only silence.
+- **Recordings over 30 seconds and broken files showed a page of technical text.** Every error is
+  now one simple sentence, and the details go to the terminal.
+- **The plan stayed in the old language after switching.** Sarvam stops translating at the first
+  new line, so each step is now sent by itself.
+- **"2.5 km run" became "5 km run"** and "10:30" lost its hour when a plan was read.
+- **A PDF of 25 blank pages was read, and probably charged for**, although the limit is 20. The app
+  now counts the pages first. Word files are not counted.
+
+Noticed and not fixed: small jobs still get a long plan (seven steps to answer one email), and the
+coach sometimes makes up a small detail, such as a 10 cm string.
+
+Found while using the app:
 
 - **"I didn't start" sent you back to the first page** (26 Dec, found while testing real
   mode). Fixed: the coach now gets firmer and gives a smaller step.
@@ -130,24 +184,23 @@ For each one, note what happened, who found it and whether it is fixed.
 
 ## Ideas for later: more Sarvam products
 
-Not started. Testing the current version comes first.
+Dictate is done. The others are not started. Testing the current version comes first.
 
-- Already used: Sarvam 105B and Prism (both through Token Factory), Saaras, Bulbul, Mayura
-  and Document AI.
-- **Dictate**, "Say your first draft": talk for up to 30 seconds and get clean text to copy.
-  Small job, best fit. 0.50 rupees a minute.
+- Already used: Sarvam 105B and Prism (both through Token Factory), Saaras, Bulbul, Mayura,
+  Document AI and Dictate.
 - **Content Studio**: dub the demo video into Hindi or Tamil. No code. It could also clone a
-  teammate's voice for the coach, with their permission.
+  teammate's voice for the coach, with their permission. Dubbing costs 40 rupees a minute
+  for each language, so about 120 for the 3-minute demo.
 - **Voice Agents**, a "Talk it through" button: a live conversation. Big job, about 3.50
   rupees a minute, and it would not know the user's excuses or fuel without extra work.
 - **Cowork** does not fit inside the app. Ask on Discord whether using it to plan counts.
 
 ## Next steps
 
-1. Everyone tests with real replies and reports problems. Handwriting, Word files and the
+1. Everyone tests with real replies and reports problems. Handwriting and the
    microphone matter most, because nobody has tried them in this version.
 2. Fix the important problems first.
-3. Build Dictate if there is time, then go live, when the team is ready.
+3. Go live, when the team is ready.
 4. Prepare the demo, and check Discord for the final submission details.
 5. Commit something every day: the leaderboard counts daily commits.
 

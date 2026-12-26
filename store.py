@@ -1,6 +1,8 @@
 """PERSON 4: saved history. Each person has their own JSON file."""
 import json
+import os
 import re
+import threading
 import uuid
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -9,6 +11,7 @@ from pathlib import Path
 import streamlit as st
 
 FILE = Path(__file__).with_name("history.json")  # used when running on your own computer
+LOCK = threading.RLock()  # only one save at a time, or two open tabs would mix up the file
 INDIA = timezone(timedelta(hours=5, minutes=30))  # online servers use another time zone
 
 STEP_POINTS = 5     # for each small step done
@@ -37,48 +40,62 @@ def now():
 
 
 def load_history():
-    if not my_file().exists():
-        return []
-    return json.loads(my_file().read_text(encoding="utf-8"))
+    file = my_file()
+    with LOCK:
+        if not file.exists():
+            return []
+        try:
+            return json.loads(file.read_text(encoding="utf-8"))
+        except ValueError:  # damaged, so keep it under another name and start again
+            print("The history file was damaged. Moved it to", file.stem + ".damaged.json")
+            os.replace(file, file.with_suffix(".damaged.json"))
+            return []
 
 
 def write_history(history):
-    my_file().parent.mkdir(exist_ok=True)
-    my_file().write_text(json.dumps(history, ensure_ascii=False, indent=2),
-                         encoding="utf-8")
+    """Write a new file and then swap it in, so a crash can't leave half a file."""
+    file = my_file()
+    file.parent.mkdir(exist_ok=True)
+    new_file = file.with_suffix(".new.json")
+    new_file.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(new_file, file)
 
 
 def save_session(task, blocker, excuse, step):
     """Save a new session straight away. Returns its position in the history."""
-    history = load_history()
-    history.append({
-        "when": now().isoformat(timespec="minutes"),
-        "task": task,
-        "blocker": blocker,  # their exact words this time
-        "excuse": excuse,    # the first wording of this excuse, or None for a struggle
-        "step": step,
-        "started": None,     # not known until they press a Stop button
-        "rewards": [],       # points earned, each with the time they were earned
-    })
-    write_history(history)
-    return len(history) - 1
+    with LOCK:
+        history = load_history()
+        history.append({
+            "when": now().isoformat(timespec="minutes"),
+            "task": task,
+            "blocker": blocker,  # their exact words this time
+            "excuse": excuse,    # the first wording of this excuse, or None for a struggle
+            "step": step,
+            "started": None,     # not known until they press a Stop button
+            "rewards": [],       # points earned, each with the time they were earned
+        })
+        write_history(history)
+        return len(history) - 1
 
 
 def finish_session(position, step, started):
     """Fill in how the session ended."""
-    history = load_history()
-    history[position]["step"] = step
-    history[position]["started"] = started
-    write_history(history)
+    with LOCK:
+        history = load_history()
+        if position < len(history):  # it is missing if the history was cleared meanwhile
+            history[position].update(step=step, started=started)
+            write_history(history)
 
 
 def add_points(position, points):
-    history = load_history()
-    history[position]["rewards"].append({
-        "when": now().isoformat(timespec="minutes"),
-        "points": points,
-    })
-    write_history(history)
+    with LOCK:
+        history = load_history()
+        if position < len(history):
+            history[position]["rewards"].append({
+                "when": now().isoformat(timespec="minutes"),
+                "points": points,
+            })
+            write_history(history)
 
 
 def points_today():

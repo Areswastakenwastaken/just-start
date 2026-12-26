@@ -25,6 +25,8 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    Struggling is not an excuse either. Someone who is stuck, or presses "I'm stuck", goes to
    the help stage, which has no timer. The coach suggests a fix, tries another if that
    fails, and then returns to the same step. It must be 80% sure before it blames anyone.
+   "Say it instead of typing" pauses the timer and turns speech into a tidy draft (Dictate).
+   They can edit it, copy it or have it checked. It must stay in the user's own words.
 5. It remembers excuses, but never counts a real struggle as one: "third time you've said you'll do it after dinner." It
    teases from the third time on. (built)
 6. Each step comes with a practical tip. (built)
@@ -40,8 +42,17 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    typical tasks reach Mars; the edge takes 1,600 fuel, over 20 tasks. (built)
 10. The answer box takes a file. Before the timer it is reference material, such as an
    assignment sheet. At the check-in it is the user's work: the coach judges the step by
-   the file, mentions the main mistake aloud and lists up to three notes. It gives hints
+   the file, mentions the main mistake aloud and lists its notes. It gives hints
    and never does the work. File contents are not saved in the history. (built)
+   Work is checked twice at the same time, once for meaning (logic, sums, facts, sentences
+   that do not belong) and once for grammar and spelling, with up to five notes each.
+   If the new file is mostly the same as the first one, such as a corrected CV, it is checked
+   by itself. The coach must never tell anyone to claim something that is not true.
+11. Everything typed or said to the coach is first checked for danger. If someone may hurt themselves,
+   the task stops and the care stage shows a fixed message with Tele-MANAS (14416) and 112. Never let
+   the model write that message. Plans that would hurt someone are refused. (built)
+12. An answer is kept in `s.pending` until the coach has replied, and results are saved only once
+   every reply has arrived. So a click or a failure in the middle loses nothing. (built)
 
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
@@ -52,7 +63,8 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `reader.py`: turns an uploaded file into text. Text files are free to open; Sarvam
   reads PDFs, Word files and photos
 - `app.py`: Streamlit page, timer and stages (task -> blocker -> details
-  -> timer -> check_in, which loops back to timer. Someone stuck goes to help first)
+  -> timer -> check_in, which loops back to timer. Someone stuck goes to help first, and
+  draft is for saying the work out loud. care is for someone in danger)
 - `store.py`: history in JSON files, points. Online, a cookie gives each visitor their
   own file in `histories/`. On your own computer it is always `history.json`
 - `rocket.py`: the rocket trip: its list of places and the facts it passes
@@ -68,11 +80,14 @@ and say so if another file has to change.
 
 ## Sarvam SDK notes (checked against sarvamai 0.1.52)
 
-- Speech to text: `saaras:v4`, clips under 30 seconds.
+- Speech to text: `saaras:v4`, clips under 30 seconds. It hears a word in complete silence, so
+  `voice.recording_problem` checks each recording first.
 - Chat: `client.chat.completions_v2`, model `sarvam-105b`. Thinking is on unless
   `reasoning_effort="none"` (`None` does not turn it off). Without it a reply takes about
   half a second instead of 5 to 10. Plans and checking work use "low". Solving a problem
   uses "high", because "low" sometimes gave wrong sums. Thinking tokens count towards `max_tokens`, so a low limit can return empty content.
+- Dictate: `client.dictate.transcribe`, clips up to 30 seconds. `text` is the tidy version and
+  `transcript` is what it heard. `mode="codemix"` keeps English words in English letters.
 - Text to speech: `bulbul:v3`. The parameter is `language_code`, NOT
   `target_language_code`. Max 2,500 characters, 11 languages.
 - Prism: `client.decisions.create`, model `sarvam-prism`. A `choice` question matches
@@ -80,7 +95,7 @@ and say so if another file has to change.
   Prism also judges the check-in answer, tells struggling from excuses and spots changes
   of subject. Too many requests at once give error 429, so `pick` waits and tries again.
 - Translate: `client.text.translate`, model `mayura:v1`, max 1,000 characters. Here
-  the parameter IS `target_language_code`.
+  the parameter IS `target_language_code`. It stops at the first new line, so send one line at a time.
 - Document AI: `client.doc_ai.parse` starts a job, then poll `get_status` and fetch
   `get_results`. Reads print and handwriting, at most 20 pages, about 0.50 rupees a page.
   Sarvam keeps the files for 8 days.
@@ -91,7 +106,7 @@ and say so if another file has to change.
 - Full flow tested with typed input and canned replies (`MOCK=1`).
 - Tested with real Sarvam replies and speech. The microphone works.
 - File reading and mistake checking tested with real Sarvam on one PDF and one photo-style
-  page. Real handwriting and Word files are not tested yet.
+  page. A Word CV works too. Real handwriting is not tested yet.
 - Follow-up questions, plans and "too basic" tested with real Sarvam in English and Hinglish.
 - Excuse matching tested with real Prism on 12 English, Hindi and Hinglish examples.
 

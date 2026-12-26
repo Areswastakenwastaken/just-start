@@ -1,10 +1,15 @@
 """PERSON 1: voice in and voice out."""
 import base64
+import io
 import os
+import wave
+from concurrent.futures import ThreadPoolExecutor
 
 from sarvamai import SarvamAI
 
 MOCK = os.getenv("MOCK") == "1"  # MOCK=1 runs the app without using any credits
+
+MAX_SECONDS = 30  # the longest recording that Sarvam takes in one go
 
 # Bulbul v3 speaks these languages. For others the app shows text only.
 LANGUAGES = {
@@ -30,6 +35,43 @@ def listen(wav_bytes):
     return result.transcript.strip(), result.language_code or "en-IN"
 
 
+def seconds(wav_bytes):
+    """How long a recording is."""
+    with wave.open(io.BytesIO(wav_bytes)) as clip:
+        return clip.getnframes() / clip.getframerate()
+
+
+def recording_problem(wav_bytes):
+    """What is wrong with a recording, in words for the user. None means it is fine."""
+    try:
+        if seconds(wav_bytes) > MAX_SECONDS:
+            return f"That was over {MAX_SECONDS} seconds. Please say it in shorter parts."
+        with wave.open(io.BytesIO(wav_bytes)) as clip:
+            if not any(clip.readframes(clip.getnframes())):  # Sarvam hears "yes" in this
+                return "I heard only silence. Check that your microphone isn't muted."
+    except (wave.Error, EOFError):
+        return "That recording didn't work. Please record it again."
+    return None
+
+
+def dictate(wav_bytes, step, reference=""):
+    """Audio in, tidy written text out: no "umm", and with punctuation. The words stay
+    their own. listen() is for talking to the coach, this is for writing out loud."""
+    if MOCK:
+        return "Honey bees live in large groups called colonies. Each one has a single queen."
+    context = {"text": f"A student is saying a first draft out loud. Their step: {step}"[:2000]}
+    if reference:
+        context["reference"] = reference[:50_000]  # helps it spell names and terms
+    result = get_client().dictate.transcribe(
+        file=("clip.wav", wav_bytes, "audio/wav"),
+        mode="codemix",  # keeps English words in English letters when languages are mixed
+        style={"preset": "clean", "rules": "Keep the speaker's own words, order and "
+               "language. Do not add, explain or improve anything."},
+        context=context,
+    )
+    return result.text.strip()
+
+
 def speak(text, language):
     """Text in, WAV bytes out. Returns None if there is nothing to play."""
     if MOCK or language not in LANGUAGES.values():
@@ -48,10 +90,16 @@ def translate(text, language_name):
     if MOCK:
         return f"[{language_name}] {text}"
     result = get_client().text.translate(
-        input=text[:1000],  # the most this model accepts
+        input=" ".join(text.split())[:1000],  # it stops at a new line, and at 1,000 letters
         source_language_code="auto",
         target_language_code=LANGUAGES[language_name],
         model="mayura:v1",
         mode="modern-colloquial",  # everyday speech, not formal
     )
     return result.translated_text
+
+
+def translate_all(lines, language_name):
+    """Translate several lines at the same time, such as the steps of a plan."""
+    with ThreadPoolExecutor(5) as pool:
+        return list(pool.map(lambda line: translate(line, language_name), lines))
