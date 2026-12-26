@@ -3,6 +3,7 @@ import base64
 import io
 import os
 import wave
+from concurrent.futures import ThreadPoolExecutor
 
 from sarvamai import SarvamAI
 
@@ -38,6 +39,19 @@ def seconds(wav_bytes):
     """How long a recording is."""
     with wave.open(io.BytesIO(wav_bytes)) as clip:
         return clip.getnframes() / clip.getframerate()
+
+
+def recording_problem(wav_bytes):
+    """What is wrong with a recording, in words for the user. None means it is fine."""
+    try:
+        if seconds(wav_bytes) > MAX_SECONDS:
+            return f"That was over {MAX_SECONDS} seconds. Please say it in shorter parts."
+        with wave.open(io.BytesIO(wav_bytes)) as clip:
+            if not any(clip.readframes(clip.getnframes())):  # Sarvam hears "yes" in this
+                return "I heard only silence. Check that your microphone isn't muted."
+    except (wave.Error, EOFError):
+        return "That recording didn't work. Please record it again."
+    return None
 
 
 def dictate(wav_bytes, step, reference=""):
@@ -76,10 +90,16 @@ def translate(text, language_name):
     if MOCK:
         return f"[{language_name}] {text}"
     result = get_client().text.translate(
-        input=text[:1000],  # the most this model accepts
+        input=" ".join(text.split())[:1000],  # it stops at a new line, and at 1,000 letters
         source_language_code="auto",
         target_language_code=LANGUAGES[language_name],
         model="mayura:v1",
         mode="modern-colloquial",  # everyday speech, not formal
     )
     return result.translated_text
+
+
+def translate_all(lines, language_name):
+    """Translate several lines at the same time, such as the steps of a plan."""
+    with ThreadPoolExecutor(5) as pool:
+        return list(pool.map(lambda line: translate(line, language_name), lines))

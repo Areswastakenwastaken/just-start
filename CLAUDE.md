@@ -48,6 +48,11 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    that do not belong) and once for grammar and spelling, with up to five notes each.
    If the new file is mostly the same as the first one, such as a corrected CV, it is checked
    by itself. The coach must never tell anyone to claim something that is not true.
+11. Everything typed or said to the coach is first checked for danger. If someone may hurt themselves,
+   the task stops and the care stage shows a fixed message with Tele-MANAS (14416) and 112. Never let
+   the model write that message. Plans that would hurt someone are refused. (built)
+12. An answer is kept in `s.pending` until the coach has replied, and results are saved only once
+   every reply has arrived. So a click or a failure in the middle loses nothing. (built)
 
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
@@ -59,7 +64,7 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
   reads PDFs, Word files and photos
 - `app.py`: Streamlit page, timer and stages (task -> blocker -> details
   -> timer -> check_in, which loops back to timer. Someone stuck goes to help first, and
-  draft is for saying the work out loud)
+  draft is for saying the work out loud. care is for someone in danger)
 - `store.py`: history in JSON files, points. Online, a cookie gives each visitor their
   own file in `histories/`. On your own computer it is always `history.json`
 - `rocket.py`: the rocket trip: its list of places and the facts it passes
@@ -75,7 +80,8 @@ and say so if another file has to change.
 
 ## Sarvam SDK notes (checked against sarvamai 0.1.52)
 
-- Speech to text: `saaras:v4`, clips under 30 seconds.
+- Speech to text: `saaras:v4`, clips under 30 seconds. It hears a word in complete silence, so
+  `voice.recording_problem` checks each recording first.
 - Chat: `client.chat.completions_v2`, model `sarvam-105b`. Thinking is on unless
   `reasoning_effort="none"` (`None` does not turn it off). Without it a reply takes about
   half a second instead of 5 to 10. Plans and checking work use "low". Solving a problem
@@ -89,7 +95,7 @@ and say so if another file has to change.
   Prism also judges the check-in answer, tells struggling from excuses and spots changes
   of subject. Too many requests at once give error 429, so `pick` waits and tries again.
 - Translate: `client.text.translate`, model `mayura:v1`, max 1,000 characters. Here
-  the parameter IS `target_language_code`.
+  the parameter IS `target_language_code`. It stops at the first new line, so send one line at a time.
 - Document AI: `client.doc_ai.parse` starts a job, then poll `get_status` and fetch
   `get_results`. Reads print and handwriting, at most 20 pages, about 0.50 rupees a page.
   Sarvam keeps the files for 8 days.

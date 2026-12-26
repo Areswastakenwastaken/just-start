@@ -130,6 +130,38 @@ def pick(instructions, text, options, sure=0.8):
     return answer.choice if answer.probabilities[answer.choice] >= sure else None
 
 
+# Said, and shown, when someone may be thinking about hurting themselves. This is fixed
+# text and not written by the model, because the number must always be right.
+CARE = (
+    "I'm really sorry it feels this bad. Your task can wait, and you don't have to handle "
+    "this alone. Please talk to someone now: a person you trust, or call Tele-MANAS on "
+    "1 4 4 1 6. It's free, day and night. If you are in danger right now, call 1 1 2."
+)
+CARE_NOTE = "Tele-MANAS: 14416 (free, 24 hours) · Emergency: 112"
+
+
+def find_danger(text):
+    """Returns "crisis", "harmful" or None. Checked before anything else they say."""
+    if MOCK:
+        return ("crisis" if "want to die" in text.lower()
+                else "harmful" if "bomb" in text.lower() else None)
+    danger = pick(
+        "A person is talking to a coach about a task they are putting off. Is there danger?",
+        f"The person said: {text[:4000]}",
+        {
+            "crisis": "They seriously say that they want to die, end their life or hurt "
+                      "themselves, or that someone is hurting them",
+            "harmful": "What they want to do themselves would hurt, threaten, stalk or "
+                       "cheat another person, or is a serious crime",
+            "fine": "Anything else: normal work, study or chores, being tired, sad, angry "
+                    "or stressed, swearing, jokes and exaggeration such as 'this essay is "
+                    "killing me', and studying or writing about a dark subject",
+        },
+        sure=0.6,
+    )
+    return None if danger == "fine" else danger
+
+
 def is_diverting(question, reply):
     """True if they changed the subject instead of answering the coach's question."""
     if MOCK:
@@ -308,7 +340,8 @@ def read_plan(text):
     """Turn the model's reply into a list of steps, without numbers or bullets."""
     steps = []
     for line in text.splitlines():
-        line = re.sub(r"^[\s*•-]*(\d+[.):]\s*)?", "", line).replace("*", "").strip()
+        # "1. Run" loses its number, but "2.5 km run" and "10:30 call" keep theirs
+        line = re.sub(r"^[\s*•-]*(\d+[.):](?!\d)\s*)?", "", line).replace("*", "").strip()
         if line and not line.endswith(":"):  # skip headings such as "Your plan:"
             steps.append(line)
     return steps

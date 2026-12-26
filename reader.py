@@ -1,5 +1,7 @@
 """Turns an uploaded file into plain text that the coach can read."""
+import re
 import time
+import zlib
 from pathlib import Path
 
 from voice import MOCK, get_client
@@ -9,6 +11,7 @@ SCAN_TYPES = ["pdf", "docx", "png", "jpg", "jpeg"]  # read by Sarvam, about ₹0
 FILE_TYPES = TEXT_TYPES + SCAN_TYPES
 
 MAX_MB = 10
+MAX_PAGES = 20  # Sarvam charges for every page
 MAX_LETTERS = 20_000  # about 8 pages. More would make the coach slow
 MAX_WAIT = 120        # seconds
 
@@ -22,7 +25,12 @@ def read_file(name, data):
     if Path(name).suffix.lower().lstrip(".") in TEXT_TYPES:
         # Windows sometimes saves text as UTF-16, which starts with these two bytes
         utf16 = data[:2] in (b"\xff\xfe", b"\xfe\xff")
-        text = data.decode("utf-16" if utf16 else "utf-8-sig", errors="replace")
+        if b"\0" in data and not utf16:
+            raise CannotRead(f"{name} doesn't look like a text file.")
+        try:
+            text = data.decode("utf-16" if utf16 else "utf-8-sig")
+        except UnicodeDecodeError:  # older Windows programs, such as Excel, use this one
+            text = data.decode("cp1252", errors="replace")
     elif MOCK:
         text = "Lab report. Aim: to measure the speed of sound. Result: 34 m/s."
     else:
@@ -35,23 +43,41 @@ def read_file(name, data):
     return text
 
 
+def count_pages(pdf):
+    """Count the pages in a PDF. Newer PDFs hide the list of pages in compressed parts."""
+    parts = [pdf]
+    for packed in re.findall(rb"/ObjStm.*?stream\r?\n(.*?)endstream", pdf, re.DOTALL):
+        try:
+            parts.append(zlib.decompressobj().decompress(packed))
+        except zlib.error:
+            pass  # locked or damaged, so Sarvam will say what is wrong
+    return sum(len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", part)) for part in parts)
+
+
 def scan(name, data):
     """Sarvam Document AI reads print and handwriting. It works in the background,
     so we start a job, then keep asking whether it is done."""
+    if data.startswith(b"%PDF") and count_pages(data) > MAX_PAGES:
+        raise CannotRead(f"{name} has more than {MAX_PAGES} pages. Try only the part you need.")
     documents = get_client().doc_ai
-    job = documents.parse(
-        file=[(name, data)],
-        content_type="mixed",  # printed and handwritten
-        digital_text=True,     # use the PDF's own text when it has some
-        output_format="md",
-    )
+    try:
+        job = documents.parse(
+            file=[(name, data)],
+            content_type="mixed",  # printed and handwritten
+            digital_text=True,     # use the PDF's own text when it has some
+            output_format="md",
+        )
+    except Exception as error:
+        if getattr(error, "status_code", None) == 400:  # Sarvam refused this file
+            raise CannotRead(f"I couldn't open {name}. It may be damaged or empty.")
+        raise
     give_up_at = time.time() + MAX_WAIT
     while True:
         status = documents.get_status(job_id=job.job_id).status
         if status in ("completed", "partially_completed"):
             break
         if status in ("failed", "rejected"):
-            raise CannotRead(f"I couldn't read {name}. Files can have up to 20 pages.")
+            raise CannotRead(f"I couldn't read {name}. It may be damaged, locked or over 20 pages.")
         if time.time() > give_up_at:
             raise CannotRead(f"{name} is taking too long to read. Try fewer pages.")
         time.sleep(2)
