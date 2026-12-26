@@ -61,7 +61,7 @@ Do the first one in practice mode. The rest need `MOCK=0`.
 9. **A reference file.** With your first message, add an assignment sheet with the + button.
    Does the plan use it?
 10. **Your work.** At the check-in, upload work with a mistake in it. Does it find the mistake?
-   Does it invent any? Please try **real handwriting** and a **Word file**: nobody has yet.
+   Does it invent any? Please try **real handwriting**: nobody has yet.
 11. **Your phone or a small window.** Is anything cut off or covered?
 
 Don't upload anything private. Sarvam keeps uploaded files for 8 days.

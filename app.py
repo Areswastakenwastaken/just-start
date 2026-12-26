@@ -180,7 +180,13 @@ def give_help(problem):
 def carry_on(result, what_they_said, work=""):
     """Go to the right step of the plan for this result, and start the timer again."""
     plan, at, reference = s.plan, s.at, s.get("reference", "")
-    s.notes = coach.find_mistakes(s.task, s.step, work, reference,
+    compare_with = reference
+    if work and coach.is_newer_copy(work, reference):
+        # The first file was their own work too, such as a CV, so it may have mistakes.
+        # Don't compare with it, and use the new copy from now on.
+        compare_with = ""
+        s.reference = reference = work
+    s.notes = coach.find_mistakes(s.task, s.step, work, compare_with,
                                   language=chosen) if work else ""
     s.strictness = coach.new_strictness(s.strictness, result)
     if result == "did_it" and at + 1 < len(plan):
@@ -315,9 +321,12 @@ with st.container(key="panel"):
             with left:
                 show_plan()
             if between:
-                with between[0], st.popover("Notes on it", type="tertiary", width="stretch"):
-                    for note in s.notes.splitlines():
-                        st.html(f"<p>{escape(note)}</p>")
+                notes = s.notes.splitlines()
+                with between[0], st.popover(f"Notes ({len(notes)})", type="tertiary",
+                                            width="stretch"):
+                    lines = "".join(f"<p>{number}. {escape(note)}</p>"
+                                    for number, note in enumerate(notes, 1))
+                    st.html(f'<div class="plan">{lines}</div>')
             if stuck.button("I'm stuck", type="tertiary", width="stretch"):
                 with st.spinner("Thinking..."):
                     coach_says(coach.ask_problem(s.task, s.step, language=chosen))

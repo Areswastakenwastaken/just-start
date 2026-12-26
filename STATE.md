@@ -34,6 +34,7 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `de38724` | 26 Dec, 19:34 | Two follow-up questions, then a plan of 5 to 10 steps at the user's level. "Too basic" makes the plan harder instead of counting as an excuse. Much faster replies. Fuel is now 5 a step and 35 for finishing | `coach.py`, `app.py`, `style.css`, `store.py`, `rocket.py` |
 | `7697c56` | 26 Dec, 19:34 | Two stops before the Space Station: Mount Everest (10 fuel, two steps) and the ionosphere (20). The Space Station moved from 10 to 30. The sky stays blue for longer | `rocket.py`, `trip.html` |
 | `5a1c4ee` | 26 Dec, 20:00 | Struggling is not an excuse: the coach solves the problem first, then returns to the same step. New "I'm stuck" button. Waits and retries when Sarvam is busy | `coach.py`, `app.py`, `store.py` |
+| next | 26 Dec | Honest CV advice, more notes with the worst first, checks retry instead of failing, questions get answered first, newer copies of a file are checked by themselves. Separate checks for meaning and for grammar, and a numbered notes list | `coach.py`, `app.py`, `style.css` |
 
 Things to know before going back:
 
@@ -102,7 +103,10 @@ An online restart can still wipe saved history.
 | Solving a problem with real Sarvam | 11 of 11 answers looked right after the fix. An earlier version got a sum wrong, so check important facts |
 | Excuse matching with real Prism | Works on 12 examples |
 | Reading files and finding mistakes with real Sarvam | Works on a PDF and a photo-style page |
-| Real handwriting and Word files | **Not tested yet** |
+| Real Word file | Read correctly in 3 seconds (a one-page CV with a table) |
+| Checking a made-up CV with real Sarvam | All 4 planted mistakes found in the last 4 checks. No false alarms in the last 7 checks of a corrected CV |
+| Finding planted errors in PDFs with real Sarvam | 24 of 30 before the change. After it: 30 of 30 on the same essays, and all of them on six new ones, one in Hindi. No false alarms on two clean essays |
+| Real handwriting | **Not tested yet** |
 | Fresh install on Windows, practice mode | Works |
 | Setup on a Mac | Not tested yet |
 | Live link | Not tested yet |
@@ -110,6 +114,26 @@ An online restart can still wipe saved history.
 ## Problems found in testing
 
 For each one, note what happened, who found it and whether it is fixed.
+
+Found with a made-up CV on 26 Dec, and all fixed:
+
+- **The coach told someone to add a skill they never said they had.** It now asks if they
+  really have it, or suggests learning it or leaving it out.
+- **Checking work sometimes failed** with "The model returned an empty reply". Thinking used
+  up all its room. It now has twice the room, and tries again without thinking if needed.
+- **Three notes could leave out the worst mistake.** Now up to ten, most serious first.
+- **In the help stage it did not always answer the question asked.** It now does that first.
+- **A corrected CV was compared with the old copy**, as if the old one were right. The app now
+  notices when a file is a newer copy of the first one, and checks it by itself.
+
+Found with essays full of planted errors on 26 Dec, and fixed:
+
+- **Half of the sentences that did not belong were missed**, and some grammar mistakes too. One
+  check was looking for everything at once. Now there are two: meaning, and language.
+- **A true fact about the Taj Mahal was called wrong.** It now leaves alone exact dates and
+  figures that it only remembers.
+
+Found while using the app:
 
 - **"I didn't start" sent you back to the first page** (26 Dec, found while testing real
   mode). Fixed: the coach now gets firmer and gives a smaller step.
@@ -144,7 +168,7 @@ Not started. Testing the current version comes first.
 
 ## Next steps
 
-1. Everyone tests with real replies and reports problems. Handwriting, Word files and the
+1. Everyone tests with real replies and reports problems. Handwriting and the
    microphone matter most, because nobody has tried them in this version.
 2. Fix the important problems first.
 3. Build Dictate if there is time, then go live, when the team is ready.

@@ -40,8 +40,12 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    typical tasks reach Mars; the edge takes 1,600 fuel, over 20 tasks. (built)
 10. The answer box takes a file. Before the timer it is reference material, such as an
    assignment sheet. At the check-in it is the user's work: the coach judges the step by
-   the file, mentions the main mistake aloud and lists up to three notes. It gives hints
+   the file, mentions the main mistake aloud and lists its notes. It gives hints
    and never does the work. File contents are not saved in the history. (built)
+   Work is checked twice at the same time, once for meaning (logic, sums, facts, sentences
+   that do not belong) and once for grammar and spelling, with up to five notes each.
+   If the new file is mostly the same as the first one, such as a corrected CV, it is checked
+   by itself. The coach must never tell anyone to claim something that is not true.
 
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
@@ -91,7 +95,7 @@ and say so if another file has to change.
 - Full flow tested with typed input and canned replies (`MOCK=1`).
 - Tested with real Sarvam replies and speech. The microphone works.
 - File reading and mistake checking tested with real Sarvam on one PDF and one photo-style
-  page. Real handwriting and Word files are not tested yet.
+  page. A Word CV works too. Real handwriting is not tested yet.
 - Follow-up questions, plans and "too basic" tested with real Sarvam in English and Hinglish.
 - Excuse matching tested with real Prism on 12 English, Hindi and Hinglish examples.
 

@@ -59,7 +59,7 @@
 .st-key-panel :is(.stButton, .stPopover) button p { font-size: .82rem; }
 .st-key-panel [data-testid="stHorizontalBlock"] { gap: 6px; }
 
-/* The list of steps. Long lines line up after the tick */
+/* The list of steps, and the notes. Long lines line up after the tick or number */
 .plan p { margin: 0 0 .55rem; padding-left: 1.3em; text-indent: -1.3em; font-size: .85rem; line-height: 1.35; }
 
 /* Good news appears at the top, in the middle */
