@@ -65,7 +65,7 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `app.py`: Streamlit page, timer and stages (task -> blocker -> details
   -> timer -> check_in, which loops back to timer. Someone stuck goes to help first, and
   draft is for saying the work out loud. care is for someone in danger)
-- `store.py`: history in JSON files, points. Online, a cookie gives each visitor their
+- `store.py`: history in JSON files, points. Online, an id kept in the browser gives each visitor their
   own file in `histories/`. On your own computer it is always `history.json`
 - `budget.py`: counts what Sarvam costs each day in `spending.json`. After `DAILY_LIMIT` rupees (100
   unless set) everyone gets practice mode until midnight. Every new paid call must add its cost here

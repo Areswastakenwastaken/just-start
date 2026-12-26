@@ -42,6 +42,7 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `360d55d` | 26 Dec, 23:20 | Fixes from the stress test: help for someone in danger, answers no longer lost, safer history file, clearer error messages, page limit for PDFs. Details under "Problems found in testing" | `app.py`, `coach.py`, `voice.py`, `reader.py`, `store.py`, `.gitignore` |
 | `c9e02e7` | 26 Dec, 23:33 | The bar for replaying the voice moved up, because Streamlit's badges covered it online, mostly on phones | `style.css` |
 | `c9e02e7` | 26 Dec, 23:33 | Daily limit: after about 100 rupees of real use in a day, everyone gets practice mode until midnight. Practice mode now says so on the page | `budget.py` (new), `app.py`, `coach.py`, `voice.py`, `reader.py`, `style.css`, `.env.example`, `.gitignore` |
+| next | 26 Dec, late | Online, a refresh no longer loses the fuel and the excuses. The visitor's id is kept in the browser's own storage instead of a cookie | `store.py`, `app.py` |
 
 Things to know before going back:
 
@@ -102,7 +103,8 @@ almost nothing.
   plus the voice.
 - Checking a file takes about 30 seconds, and longer in Hindi. Use a short file in a demo.
 - In practice mode, PDFs, Word files and photos give a canned result.
-- The visitor cookie worked in a real browser, but is not tested on Streamlit's servers.
+- Each browser keeps its own visitor id. A private window, another browser or clearing the
+  site's data starts a new history.
 
 ## Tested and not tested
 
@@ -127,7 +129,7 @@ almost nothing.
 | Fresh install on Windows, practice mode | Works |
 | Setup on a Mac | Not tested yet |
 | Daily limit | Works with a pretend Sarvam. The count matched a separate meter on a small real test. Not tested on the live site yet |
-| Live link | Opens without signing in, and a new visitor starts with no fuel. Whole session not tested yet |
+| Live link | Opens without signing in. A whole session works in practice mode: plan, step, getting stuck and finishing. Real replies, voice and microphone are not tested there yet |
 
 ## Problems found in testing
 
@@ -177,7 +179,9 @@ coach sometimes makes up a small detail, such as a 10 cm string.
 Found on the live site on 26 Dec:
 
 - **Every answer gave "Something went wrong"** after a push. The site had the new `app.py` but still
-  ran the old `coach.py`. Rebooting the app fixes it. The code was not at fault.
+  ran the old `coach.py`. Rebooting the app fixed it. The code was not at fault.
+- **A refresh lost the fuel and the excuses.** Streamlit's servers do not pass our cookie to the
+  app, so everyone was new each time. Fixed, and tested on a computer but not yet on the live site.
 
 Found while using the app:
 

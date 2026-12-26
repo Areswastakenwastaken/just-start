@@ -3,7 +3,6 @@ import json
 import os
 import re
 import threading
-import uuid
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -18,15 +17,29 @@ STEP_POINTS = 5     # for each small step done
 FINISH_POINTS = 35   # for finishing the whole task
 
 
+# Asks the browser for this visitor's secret id, and makes one on the first visit. It is kept
+# in the browser's own storage, because Streamlit's servers don't pass our cookies on.
+ask_browser = st.components.v2.component("visitor", js="""
+export default function({ setStateValue }) {
+    let id = null;
+    try { id = localStorage.getItem("visitor"); } catch {}
+    if (!/^[0-9a-f]{32}$/.test(id ?? "")) {
+        const numbers = crypto.getRandomValues(new Uint8Array(16));
+        id = [...numbers].map(n => n.toString(16).padStart(2, "0")).join("");
+        try { localStorage.setItem("visitor", id); } catch {}
+    }
+    setStateValue("id", id);
+}""")
+
+
 def find_visitor():
-    """Returns this visitor's secret id, or None when running on your own computer."""
+    """Returns this visitor's secret id, or None when running on your own computer.
+    Returns "" until the browser has answered, and then the page runs again."""
     address = st.context.url or ""
     if address.startswith(("http://localhost", "http://127.0.0.1")):
         return None
-    saved = st.context.cookies.get("visitor", "")
-    if re.fullmatch("[0-9a-f]{32}", saved):  # never trust a cookie as a file name
-        return saved
-    return uuid.uuid4().hex  # a new visitor
+    saved = ask_browser(key="browser", on_id_change=lambda: None).id or ""
+    return saved if re.fullmatch("[0-9a-f]{32}", saved) else ""  # it becomes a file name
 
 
 def my_file():

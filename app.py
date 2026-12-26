@@ -37,10 +37,10 @@ if "stage" not in s:
     s.stage = "task"
     s.strictness = 0  # 0 is kind, 3 is very strict
 if "visitor" not in s:
-    s.visitor = store.find_visitor()
-if s.visitor:  # a cookie lets the app recognise this browser next time, for a year
-    st.html(f'<script>document.cookie = "visitor={s.visitor}; max-age=31536000; '
-            'path=/; SameSite=Lax; Secure"</script>', unsafe_allow_javascript=True)
+    visitor = store.find_visitor()
+    if visitor == "":
+        st.stop()  # the browser answers in a moment, and then the page runs again
+    s.visitor = visitor
 
 # Today's points are the rocket's fuel. The app's name shows on the first page only.
 rocket.draw(store.points_today(), show_title=s.stage == "task")
