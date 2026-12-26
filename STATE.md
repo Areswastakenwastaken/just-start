@@ -6,17 +6,17 @@ What the app is and how it works: see `CLAUDE.md`. How to run it: see `README.md
 ## Right now
 
 - **The team is testing the current version**, each with their own Sarvam key. See
-  `TESTING.md`. No results have been added here yet.
+  `TESTING.md`. What they find goes under "Problems found in testing" below.
 - All the planned features are built and on GitHub, including file uploads.
-- The current version is `d31a7c9`. The version history below shows how we got here and
-  how to go back.
+- The current version is the last row of the version history below, which also shows how
+  we got here and how to go back.
 - The app runs locally at http://localhost:8501. Going live with a public link is
   **on hold**.
 
 ## Version history
 
 Every version is saved in Git, so we can return to any of them. The newest is at the bottom.
-All ten were checked on 26 December: each one starts and reaches the timer in practice mode.
+The first ten were checked on 26 December: each one starts and reaches the timer in practice mode.
 
 | Version | Saved | What changed | Files |
 |---|---|---|---|
@@ -30,6 +30,10 @@ All ten were checked on 26 December: each one starts and reaches the timer in pr
 | `7c5240e` | 25 Dec, 19:21 | Renamed from Just Start to Unstuck | `app.py`, `trip.html`, notes |
 | `b17739d` | 26 Dec, 13:43 | Separate history for each online visitor. Fuel resets at midnight Indian time | `store.py`, `app.py`, `requirements.txt`, `.gitignore` |
 | `d31a7c9` | 26 Dec, 13:59 | File uploads: reference material and checking work. Tester guide | `reader.py` (new), `coach.py`, `app.py`, `TESTING.md` |
+| `d794b4b` | 26 Dec, 19:34 | "I didn't start" gives a smaller step instead of ending the session. New "Stop for now" button. Removed "I got started": users tell the coach what they did instead | `app.py` |
+| `de38724` | 26 Dec, 19:34 | Two follow-up questions, then a plan of 5 to 10 steps at the user's level. "Too basic" makes the plan harder instead of counting as an excuse. Much faster replies. Fuel is now 5 a step and 35 for finishing | `coach.py`, `app.py`, `style.css`, `store.py`, `rocket.py` |
+| `7697c56` | 26 Dec, 19:34 | Two stops before the Space Station: Mount Everest (10 fuel, two steps) and the ionosphere (20). The Space Station moved from 10 to 30. The sky stays blue for longer | `rocket.py`, `trip.html` |
+| `5a1c4ee` | 26 Dec, 20:00 | Struggling is not an excuse: the coach solves the problem first, then returns to the same step. New "I'm stuck" button. Waits and retries when Sarvam is busy | `coach.py`, `app.py`, `store.py` |
 
 Things to know before going back:
 
@@ -80,6 +84,8 @@ An online restart can still wipe saved history.
 
 ## Good to know
 
+- Making a plan takes 10 to 20 seconds, once per task. Other replies take about a second,
+  plus the voice.
 - Checking a file takes about 30 seconds, and longer in Hindi. Use a short file in a demo.
 - In practice mode, PDFs, Word files and photos give a canned result.
 - The visitor cookie worked in a real browser, but is not tested on Streamlit's servers.
@@ -91,6 +97,9 @@ An online restart can still wipe saved history.
 | Full flow with canned replies (`MOCK=1`) | Works |
 | Real Sarvam replies, speech and microphone | Worked in the old page design |
 | Real replies and microphone in the new design | **Not tested yet** |
+| Follow-up questions and plans with real Sarvam | Works in English and Hinglish, typed only |
+| Telling struggling, excuses and "too basic" apart with real Prism | All 53 test replies right, in English, Hinglish and Hindi |
+| Solving a problem with real Sarvam | 11 of 11 answers looked right after the fix. An earlier version got a sum wrong, so check important facts |
 | Excuse matching with real Prism | Works on 12 examples |
 | Reading files and finding mistakes with real Sarvam | Works on a PDF and a photo-style page |
 | Real handwriting and Word files | **Not tested yet** |
@@ -100,7 +109,16 @@ An online restart can still wipe saved history.
 
 ## Problems found in testing
 
-None added yet. For each one, note what happened, who found it and whether it is fixed.
+For each one, note what happened, who found it and whether it is fixed.
+
+- **"I didn't start" sent you back to the first page** (26 Dec, found while testing real
+  mode). Fixed: the coach now gets firmer and gives a smaller step.
+- **The steps were too basic, and saying so counted as an excuse** (26 Dec). Fixed: the coach
+  asks how far you have got, plans at that level, and makes the plan harder if you say so.
+- **The coach treated struggling as an excuse** (26 Dec). Fixed: it helps solve the problem
+  first, then goes back to the same step. Struggles are never counted or teased.
+- **The coach kept talking about a lab report** (26 Dec). Not a bug: the app was still in
+  practice mode. It reads `.env` only when it starts, so restart it after changing `.env`.
 
 ## Decisions
 

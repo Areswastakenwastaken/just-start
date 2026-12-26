@@ -54,10 +54,13 @@
   background: linear-gradient(90deg, #58e6ff, #ff5f8a); animation: burn linear both; }
 
 /* Buttons are plain words */
-.st-key-panel .stButton button { min-height: 1.9rem; padding: 0; transition: color .25s, transform .25s; }
-.st-key-panel .stButton button:hover { transform: translateY(-2px); }
-.st-key-panel .stButton button p { font-size: .82rem; }
+.st-key-panel :is(.stButton, .stPopover) button { min-height: 1.9rem; padding: 0; transition: color .25s, transform .25s; }
+.st-key-panel :is(.stButton, .stPopover) button:hover { transform: translateY(-2px); }
+.st-key-panel :is(.stButton, .stPopover) button p { font-size: .82rem; }
 .st-key-panel [data-testid="stHorizontalBlock"] { gap: 6px; }
+
+/* The list of steps. Long lines line up after the tick */
+.plan p { margin: 0 0 .55rem; padding-left: 1.3em; text-indent: -1.3em; font-size: .85rem; line-height: 1.35; }
 
 /* Good news appears at the top, in the middle */
 [data-testid="stToastContainer"] { left: 0 !important; right: 0 !important; top: 16px !important; margin: 0 auto; align-items: center; }

@@ -50,15 +50,19 @@ Do the first one in practice mode. The rest need `MOCK=0`.
 1. **Practice run.** Go through a whole task. Does every stage work and does the rocket move?
 2. **Voice.** Say what you are avoiding, in your usual mix of languages. Did it hear you
    correctly? Does the coach's voice play?
-3. **Excuses.** Use the same excuse in three separate tasks. Does it tease you on the third?
-4. **Strictness.** Skip a step, or ask for a joke. Is it firmer, without being rude?
-5. **Being unwell.** Say you are ill. It should be kind straight away.
-6. **Language menu.** Switch language in the middle of a task.
-7. **A reference file.** With your first message, add an assignment sheet with the + button.
-   Does the first step use it?
-8. **Your work.** At the check-in, upload work with a mistake in it. Does it find the mistake?
+3. **The plan.** Answer the two follow-up questions honestly, then open "See your plan". Do the
+   steps suit your level? At a check-in, say a step is too basic. Does the plan get harder?
+4. **Excuses.** Use the same excuse in three separate tasks. Does it tease you on the third?
+5. **Getting stuck.** Press "I'm stuck", or say what went wrong at a check-in. Is the advice
+   right? Does it try something else if you say it didn't work, then go back to your step?
+6. **Strictness.** Skip a step, or ask for a joke. Is it firmer, without being rude?
+7. **Being unwell.** Say you are ill. It should be kind straight away.
+8. **Language menu.** Switch language in the middle of a task.
+9. **A reference file.** With your first message, add an assignment sheet with the + button.
+   Does the plan use it?
+10. **Your work.** At the check-in, upload work with a mistake in it. Does it find the mistake?
    Does it invent any? Please try **real handwriting** and a **Word file**: nobody has yet.
-9. **Your phone or a small window.** Is anything cut off or covered?
+11. **Your phone or a small window.** Is anything cut off or covered?
 
 Don't upload anything private. Sarvam keeps uploaded files for 8 days.
 

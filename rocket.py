@@ -13,11 +13,13 @@ PAGE = Path(__file__).with_name("trip.html")
 LIGHT_YEAR = 9.46e12  # in km
 
 # (name, fuel needed, rough distance from Earth in km)
-# A typical task earns about 70: two small steps (20) and finishing it (50).
+# A typical task earns about 70: seven steps (35) and finishing it (35).
 # trip.html has one drawing for each place, in this order.
 PLACES = [
     ("Earth", 0, 0),
-    ("the Space Station", 10, 400),
+    ("Mount Everest", 10, 8.849),
+    ("the ionosphere", 20, 80),
+    ("the Space Station", 30, 400),
     ("the Moon", 40, 384_400),
     ("Mars", 140, 225e6),
     ("Jupiter", 220, 780e6),
