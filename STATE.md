@@ -6,17 +6,17 @@ What the app is and how it works: see `CLAUDE.md`. How to run it: see `README.md
 ## Right now
 
 - **The team is testing the current version**, each with their own Sarvam key. See
-  `TESTING.md`. No results have been added here yet.
+  `TESTING.md`. What they find goes under "Problems found in testing" below.
 - All the planned features are built and on GitHub, including file uploads.
-- The current version is `d31a7c9`. The version history below shows how we got here and
-  how to go back.
+- The current version is the last row of the version history below, which also shows how
+  we got here and how to go back.
 - The app runs locally at http://localhost:8501. Going live with a public link is
   **on hold**.
 
 ## Version history
 
 Every version is saved in Git, so we can return to any of them. The newest is at the bottom.
-All ten were checked on 26 December: each one starts and reaches the timer in practice mode.
+The first ten were checked on 26 December: each one starts and reaches the timer in practice mode.
 
 | Version | Saved | What changed | Files |
 |---|---|---|---|
@@ -30,6 +30,7 @@ All ten were checked on 26 December: each one starts and reaches the timer in pr
 | `7c5240e` | 25 Dec, 19:21 | Renamed from Just Start to Unstuck | `app.py`, `trip.html`, notes |
 | `b17739d` | 26 Dec, 13:43 | Separate history for each online visitor. Fuel resets at midnight Indian time | `store.py`, `app.py`, `requirements.txt`, `.gitignore` |
 | `d31a7c9` | 26 Dec, 13:59 | File uploads: reference material and checking work. Tester guide | `reader.py` (new), `coach.py`, `app.py`, `TESTING.md` |
+| next | 26 Dec | "I didn't start" gives a smaller step instead of ending the session. New "Stop for now" button. Removed "I got started": users tell the coach what they did instead | `app.py` |
 
 Things to know before going back:
 
@@ -100,7 +101,12 @@ An online restart can still wipe saved history.
 
 ## Problems found in testing
 
-None added yet. For each one, note what happened, who found it and whether it is fixed.
+For each one, note what happened, who found it and whether it is fixed.
+
+- **"I didn't start" sent you back to the first page** (26 Dec, found while testing real
+  mode). Fixed: the coach now gets firmer and gives a smaller step.
+- **The coach kept talking about a lab report** (26 Dec). Not a bug: the app was still in
+  practice mode. It reads `.env` only when it starts, so restart it after changing `.env`.
 
 ## Decisions
 

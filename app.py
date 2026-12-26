@@ -17,6 +17,7 @@ import voice
 
 TIMER_SECONDS = int(os.getenv("TIMER_SECONDS", "300"))
 SAME_AS_ME = "Same as me"
+NOT_STARTED = "I didn't start"
 
 st.set_page_config(page_title="Unstuck", page_icon="⏱️")
 st.html(Path(__file__).with_name("style.css"))  # makes the rocket trip fill the window
@@ -161,13 +162,13 @@ def give_points(points, reason):
     return message
 
 
-def finish(started, finished=False):
-    store.finish_session(s.position, s.step, started)
+def finish(finished):
+    """End the session and go back to the first page."""
+    # If they only stopped for now, we don't know whether they started, so save None
+    store.finish_session(s.position, s.step, True if finished else None)
     reward = None
     if finished:
         reward = give_points(store.FINISH_POINTS, "You finished the whole task.")
-    elif started:
-        reward = give_points(store.STEP_POINTS, "You got started.")
     for key in list(s.keys()):
         if key not in ("coach_language", "visitor"):  # keep these for the next task
             del s[key]
@@ -238,6 +239,13 @@ with st.container(key="panel"):
                                                   chosen))
             show_coach(note=f"Your step was: {s.step}")
             answer = get_answer()
+            done, no, stop = st.columns(3)
+            if done.button("I finished it all!", type="tertiary", width="stretch"):
+                finish(True)
+            if no.button(NOT_STARTED, type="tertiary", width="stretch"):
+                answer = (NOT_STARTED, s.language)  # the coach gives a smaller step
+            if stop.button("Stop for now", type="tertiary", width="stretch"):
+                finish(False)
             if answer:
                 with st.spinner("Finding your next step..."):
                     what_they_did, s.language = answer
@@ -245,7 +253,10 @@ with st.container(key="panel"):
                     reference = s.get("reference", "")
                     s.notes = coach.find_mistakes(s.task, s.step, work, reference,
                                                   language=chosen) if work else ""
-                    result = coach.judge_progress(s.step, what_they_did, work)
+                    if what_they_did == NOT_STARTED:  # the button is clear, so no need to judge
+                        result = "not_done"
+                    else:
+                        result = coach.judge_progress(s.step, what_they_did, work)
                     s.strictness = coach.new_strictness(s.strictness, result)
                     start_timer(coach.check_in(s.task, s.blocker, s.step, what_they_did,
                                                s.strictness, language=chosen,
@@ -253,14 +264,6 @@ with st.container(key="panel"):
                     if result == "did_it":
                         s.reward = give_points(store.STEP_POINTS, "Step done.")
                 st.rerun()
-
-            done, yes, no = st.columns(3)
-            if done.button("I finished it all!", type="tertiary", width="stretch"):
-                finish(True, finished=True)
-            if yes.button("I got started", type="tertiary", width="stretch"):
-                finish(True)
-            if no.button("I didn't start", type="tertiary", width="stretch"):
-                finish(False)
 
     except Exception as error:
         st.error(f"Something went wrong: {error}")
