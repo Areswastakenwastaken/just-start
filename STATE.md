@@ -42,7 +42,7 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `360d55d` | 26 Dec, 23:20 | Fixes from the stress test: help for someone in danger, answers no longer lost, safer history file, clearer error messages, page limit for PDFs. Details under "Problems found in testing" | `app.py`, `coach.py`, `voice.py`, `reader.py`, `store.py`, `.gitignore` |
 | `c9e02e7` | 26 Dec, 23:33 | The bar for replaying the voice moved up, because Streamlit's badges covered it online, mostly on phones | `style.css` |
 | `c9e02e7` | 26 Dec, 23:33 | Daily limit: after about 100 rupees of real use in a day, everyone gets practice mode until midnight. Practice mode now says so on the page | `budget.py` (new), `app.py`, `coach.py`, `voice.py`, `reader.py`, `style.css`, `.env.example`, `.gitignore` |
-| next | 26 Dec, late | Online, a refresh no longer loses the fuel and the excuses. The visitor's id is kept in the browser's own storage instead of a cookie | `store.py`, `app.py` |
+| `4c10192` | 26 Dec, 23:40 | Online, a refresh no longer loses the fuel and the excuses. The visitor's id is kept in the browser's own storage instead of a cookie | `store.py`, `app.py` |
 
 Things to know before going back:
 
