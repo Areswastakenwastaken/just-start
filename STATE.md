@@ -40,8 +40,8 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `0953a62` | 26 Dec, 22:24 | Honest CV advice, more notes with the worst first, checks retry instead of failing, questions get answered first, newer copies of a file are checked by themselves. Separate checks for meaning and for grammar, and a numbered notes list | `coach.py`, `app.py`, `style.css` |
 | `1d7a17a` | 26 Dec, 22:42 | "Say it instead of typing": say a draft out loud and get tidy text (Sarvam Dictate). New README with pictures | `voice.py`, `app.py`, `style.css`, `README.md`, `docs/` (new) |
 | `360d55d` | 26 Dec, 23:20 | Fixes from the stress test: help for someone in danger, answers no longer lost, safer history file, clearer error messages, page limit for PDFs. Details under "Problems found in testing" | `app.py`, `coach.py`, `voice.py`, `reader.py`, `store.py`, `.gitignore` |
-| next | 26 Dec, late | The bar for replaying the voice moved up, because Streamlit's badges covered it online, mostly on phones | `style.css` |
-| next | 26 Dec, late | Daily limit: after about 100 rupees of real use in a day, everyone gets practice mode until midnight. Practice mode now says so on the page | `budget.py` (new), `app.py`, `coach.py`, `voice.py`, `reader.py`, `style.css`, `.env.example`, `.gitignore` |
+| `c9e02e7` | 26 Dec, 23:33 | The bar for replaying the voice moved up, because Streamlit's badges covered it online, mostly on phones | `style.css` |
+| `c9e02e7` | 26 Dec, 23:33 | Daily limit: after about 100 rupees of real use in a day, everyone gets practice mode until midnight. Practice mode now says so on the page | `budget.py` (new), `app.py`, `coach.py`, `voice.py`, `reader.py`, `style.css`, `.env.example`, `.gitignore` |
 
 Things to know before going back:
 
