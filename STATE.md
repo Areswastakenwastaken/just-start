@@ -45,6 +45,8 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `4c10192` | 26 Dec, 23:40 | Online, a refresh no longer loses the fuel and the excuses. The visitor's id is kept in the browser's own storage instead of a cookie | `store.py`, `app.py` |
 | `8f928fc` | 26 Dec, 23:47 | On phones, the practice mode message moved to the bottom, away from the fuel number | `style.css`, `app.py` |
 | `61eae41` | 27 Dec, 00:35 | "Show me": the coach looks at photos of graphs, drawings or rooms with Gemma 4 from Token Factory. "Coach in your own voice", with voice cloning from Content Studio | `eyes.py` (new), `voice.py`, `coach.py`, `app.py`, `budget.py` |
+| next | 27 Dec | Longer help when stuck, up to 150 words, in a box that scrolls. Only the main point is said aloud. The first question fits the task, and is skipped if the user already said why | `coach.py`, `app.py`, `style.css` |
+| next | 27 Dec | Fixes from the second stress test: safer sums, everyday chores, being ill at the start, finishing the whole task in one go, shorter waits when Sarvam is busy. Details under "Problems found in testing" | `coach.py`, `app.py`, `voice.py`, `eyes.py` |
 
 Things to know before going back:
 
@@ -125,12 +127,19 @@ almost nothing.
 | Finding planted errors in PDFs with real Sarvam | 24 of 30 before the change. After it: 30 of 30 on the same essays, and all of them on six new ones, one in Hindi. No false alarms on two clean essays |
 | Dictate with real Sarvam | Works on one English and one Hinglish clip, both made by computer. Not tried with a real person's voice yet |
 | Stress test in practice mode | 333 random sessions with odd inputs, about 4,300 actions, no crashes |
+| Second stress test, for free | 112 random sessions with every feature while a pretend Sarvam failed up to a third of the time: 1,619 actions, no crashes and no broken screens after the fixes |
+| 15 pretend people with real Sarvam | Whole conversations in English, Hinglish, Hindi and Tamil. The problems they showed are fixed, and five were run again afterwards |
+| Judging with real Prism | Danger 10 of 10, harmful plans 15 of 15, harmless 41 of 41, check-in answers 29 of 29 |
+| Voice in 11 languages | Computer voices heard and spoken correctly in all 11, in the normal and the copied voice |
+| Busy limits | Sarvam allows about 60 chat replies a minute, so about 15 to 20 active people at once. 40 photos and 25 copied voices at once worked |
 | Many people at once with real Sarvam | 40 at the same time worked for chat, voice and listening, all under 2 seconds. Prism was not tried |
 | Spotting someone in danger with real Prism | 10 of 10 found in four languages. No false alarms on 30 harmless lines such as "this essay is killing me". 5 of 6 harmful plans refused |
 | Real handwriting | **Not tested yet** |
 | Fresh install on Windows, practice mode | Works |
 | Setup on a Mac | Not tested yet |
 | Daily limit | Works with a pretend Sarvam. The count matched a separate meter on a small real test. Not tested on the live site yet |
+| Longer help with real Sarvam | 10 answers of 79 to 130 words. At first one gave away the answer to a maths question. After the fix, none of 6 did |
+| Noticing a reason that was already given | 24 of 25 examples right, in English, Hinglish, Hindi and Tamil. In the one miss it just asked the question |
 | Photos with real Gemma 4 | Computer-made pictures only: missing labels found 6 of 6 times, an odd point 5 of 5, an uncleared desk 3 of 3. A wrong photo and a sign saying "it is finished" did not fool it. **Not tried with real photos** |
 | Coach in your own voice | Clear in all 11 languages, about a second a line. The consent sentence worked with 5 computer voices, and an old recording was refused. **Not tried with a real person** |
 | Live link | Opens without signing in. In practice mode a whole session works, a refresh keeps the fuel, and the language menu and phone size are fine. With real replies, the first question and its voice work. The microphone and a whole real session are not tested there yet |
@@ -179,6 +188,26 @@ Found in the stress test on 26 Dec, and fixed:
 
 Noticed and not fixed: small jobs still get a long plan (seven steps to answer one email), and the
 coach sometimes makes up a small detail, such as a 10 cm string.
+
+Found in the second stress test on 27 Dec, by letting Sarvam play 15 different people, and fixed:
+
+- **Wrong sums.** Splitting a bill, it gave a wrong share and said the person who paid most owed
+  money. The coach now never works out a result in a step or tip. It says which numbers to use.
+- **An innocent refund was refused** as "something that could hurt someone".
+- **"I already sent it" made the plan harder.** If the whole task is over, it now ends with all the fuel.
+- **Asking for a recipe or a script got a strict answer.** Asking for help is not an excuse now. For
+  anything that is not schoolwork, the coach writes the actual words or steps.
+- **Being ill at the start was ignored**, and "I feel better now" was still treated as ill.
+- **Small talk became a task**, such as a cricket match. The app now asks again for a task.
+- **It kept people on one step for ever.** After three half-done tries it moves on.
+- **Finishing fast earned nothing** if the person also complained.
+- **When Sarvam was busy, the wait could pass a minute.** Now it is tried again after 2 and 5 seconds,
+  and thinking that hangs is replaced by a quick answer.
+- **An empty translation left the screen blank**, and see-through drawings turned black.
+- **If Prism could not answer, a danger message could be missed.** A word check now backs it up.
+
+Noticed and not fixed: small jobs still get at least five steps. The coach sometimes invents a small
+example in a tip.
 
 Found on the live site on 26 Dec:
 

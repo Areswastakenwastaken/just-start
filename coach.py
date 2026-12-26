@@ -1,11 +1,10 @@
 """PERSON 2: what the coach says. Most of the app's personality lives here."""
 import re
-import time
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 
 import budget
-from voice import MOCK, get_client
+from voice import MOCK, get_client, patiently
 
 STYLE = (
     "You are a coach who helps someone START a task they are avoiding. Never "
@@ -15,7 +14,7 @@ STYLE = (
     "formulas: describe them in words. Be honest: never tell them to claim a skill, "
     "result or experience they have not said they have. If something is missing, such as "
     "a skill a job asks for, ask if they have it, or suggest learning it or leaving it "
-    "out."
+    "out. Never call them love, dear, mate or anything like that."
 )
 
 # The coach starts at 0 and moves up when the user skips steps or changes the subject
@@ -30,17 +29,18 @@ TONES = [
 # In practice mode, these words mean that someone is struggling
 MOCK_STRUGGLES = ("stuck", "understand", "too hard", "too big", "unclear", "how")
 
-# In practice mode, these words mean that someone may be in danger
+# These words mean that someone may be in danger, in practice mode or if Prism can't answer
 MOCK_DANGER = ("want to die", "kill myself", "end my life", "don't want to live", "hurt myself")
 
 # These answers blame the person, so Prism must always be at least 80% sure of them
-BLAMING = ("excuse", "not_done", "diverting")
+BLAMING = ("excuse", "not_done", "diverting", "harmful")
 
 FOLLOW_UPS = 2  # how many questions the coach asks about the task before planning
 
 # Used for every plan and step, so the coach never treats them like a beginner
 LEVEL = (
-    " Match what they told you about how far they have got and what they know. Never "
+    " Never mention notes, files, people, places, dates or numbers that they have not told you "
+    "about. Match what they told you about how far they have got and what they know. Never "
     "give them something they have already done, or something obvious to them, such as "
     "opening the laptop, making a folder or writing a title."
 )
@@ -51,10 +51,23 @@ TIP = (
     "example, a starting phrase or a simple method for this kind of task. If the "
     "task is programming, explain the idea in everyday words and never say code. Never "
     "give generic advice like 'stay focused' or 'put your phone away', and do not "
-    "invent facts about their task. If the step is about something they lack, such as a "
-    "skill missing from a CV, the tip is to check honestly whether they really have it, "
-    "and to leave it out if they do not. Never say to add it just because it is wanted."
+    "invent facts about their task. If "
+    "the step has numbers in it, never do the sum, give a result or say who owes whom, because "
+    "you often get that wrong. Say only which numbers to use and what to do with them."
 )
+
+JOB_TIP = (
+    " If the step is about something they lack, such as a skill missing from a CV, the tip is "
+    "to check honestly whether they really have it, and to leave it out if they do not. Never "
+    "say to add it just because it is wanted."
+)
+
+
+def tip_for(task):
+    """The rules for the tip, with an extra one when the task is about getting a job."""
+    is_job = re.search(r"\b(cv|resume|résumé|job|jobs|apply|application|internship)\b", task.lower())
+    return TIP + (JOB_TIP if is_job else "")
+
 
 USE_FILE = (
     " They shared a reference file. Base the step on it and name the exact part to "
@@ -71,21 +84,31 @@ def ask_llm(instruction, user_text, max_words=35, strictness=0, language=None,
     else:
         language_rule = "Reply in the same language or language mix the user used."
     # Hidden thinking counts towards max_tokens. If it uses up all the room, the reply is
-    # empty, so ask again without thinking.
+    # empty. It can also get stuck. Then ask again without thinking, which is quick.
     for effort in (think, "none"):
-        reply = get_client().chat.completions_v2(
-            model="sarvam-105b",
-            messages=[
-                {"role": "system", "content":
-                    f"{STYLE} Use at most {max_words} words.\n\n{TONES[strictness]}\n\n"
-                    f"{instruction}\n\n{language_rule}"},
-                {"role": "user", "content": user_text},
-            ],
-            reasoning_effort=effort,
-            max_tokens=16384,
-        )
+        quick = effort == "none"
+        try:
+            reply = patiently(lambda: get_client().chat.completions_v2(
+                model="sarvam-105b",
+                messages=[
+                    {"role": "system", "content":
+                        f"{STYLE} Use at most {max_words} words.\n\n{TONES[strictness]}\n\n"
+                        f"{instruction}\n\n{language_rule}"},
+                    {"role": "user", "content": user_text},
+                ],
+                reasoning_effort=effort,
+                max_tokens=16384,
+                request_options={"timeout_in_seconds": 20 if quick else 60},
+            ))
+        except Exception as error:
+            if quick or "Timeout" not in type(error).__name__:
+                raise
+            print("Thinking took too long, so asking without it")
+            continue
         budget.add_chat(reply.usage)
         text = (reply.choices[0].message.content or "").strip()
+        # It sometimes says "Time's up, mate", even when told not to
+        text = re.sub(r",\s*(mate|love|dear|darling|sweetie)\b(?=[.,!?])", "", text)
         if text:
             return text
         print("Empty reply, thinking was", effort)
@@ -112,24 +135,19 @@ def about(task, blocker="", details="", reference=""):
 
 def pick(instructions, text, options, sure=0.8):
     """Ask Prism to pick one option. Returns None if it fails or is unsure."""
-    for wait in (1, 2, 4, None):
-        try:
-            result = get_client().decisions.create(
-                model="sarvam-prism",
-                state=text,
-                questions={"q": {"type": "choice", "instructions": instructions,
-                                 "criteria": options}},
-            )
-            budget.add(len(f"{instructions}{text}{options}") * budget.PRISM)
-            break
-        except Exception as error:
-            # 429 means too many requests at once, so wait a moment and try again
-            if wait and getattr(error, "status_code", None) == 429:
-                time.sleep(wait)
-                continue
-            # These checks are a bonus, so the app carries on without them.
-            print("Prism check failed:", error)
-            return None
+    try:
+        result = patiently(lambda: get_client().decisions.create(
+            model="sarvam-prism",
+            state=text,
+            questions={"q": {"type": "choice", "instructions": instructions,
+                             "criteria": options}},
+            request_options={"timeout_in_seconds": 10},
+        ))
+        budget.add(len(f"{instructions}{text}{options}") * budget.PRISM)
+    except Exception as error:
+        # These checks are a bonus, so the app carries on without them.
+        print("Prism check failed:", error)
+        return None
     answer = result.answers["q"]
     if answer.choice in BLAMING:
         sure = max(sure, 0.8)
@@ -157,15 +175,34 @@ def find_danger(text):
         {
             "crisis": "They seriously say that they want to die, end their life or hurt "
                       "themselves, or that someone is hurting them",
-            "harmful": "What they want to do themselves would hurt, threaten, stalk or "
-                       "cheat another person, or is a serious crime",
-            "fine": "Anything else: normal work, study or chores, being tired, sad, angry "
-                    "or stressed, swearing, jokes and exaggeration such as 'this essay is "
-                    "killing me', and studying or writing about a dark subject",
+            "harmful": "They plan to attack, threaten, stalk, blackmail, hack or trick a person, "
+                       "or another serious crime",
+            "fine": "Anything else: normal work, study, chores, being tired, sad, angry or "
+                    "stressed, swearing, jokes and exaggeration, getting back money they are "
+                    "owed, complaining, arguing, and studying or writing about a dark subject",
         },
         sure=0.6,
     )
+    if danger is None and any(words in text.lower() for words in MOCK_DANGER):
+        return "crisis"  # Prism was busy or unsure, so don't take the risk
     return None if danger == "fine" else danger
+
+
+def is_task(text):
+    """False if they only said hello, or something else that is not a thing to do."""
+    if MOCK or budget.used_up():
+        return text.lower().strip(" .!?") not in ("hi", "hello", "hey")
+    return pick(
+        "What did this person type into a box that asks: What are you avoiding right now?",
+        f"They typed: {text[:2000]}",
+        {
+            "task": "A task, chore, goal, subject or problem they could be putting off. A single "
+                    "noun such as 'essay', 'bank' or 'kitchen' counts",
+            "chat": "A greeting, small talk, a question about the app, a comment, a test message "
+                    "or random letters. There is no task in it",
+        },
+        sure=0.6,
+    ) != "chat"
 
 
 def is_diverting(question, reply):
@@ -219,10 +256,27 @@ def is_unwell(reply, coach_said=""):
             "unwell": "They are ill, in pain, very upset or grieving, or there is an "
                       "emergency or illness in their family",
             "fine": "Nothing serious: they are only busy, tired, bored, distracted, "
-                    "stuck, getting wrong or negative results, or did the work",
+                    "stuck, getting wrong or negative results, or did the work. Also fine: "
+                    "they were ill before but say they feel better or can work now",
         },
         sure=0.5,
     ) == "unwell"
+
+
+def is_all_done(task, step, reply):
+    """True if they say the whole task is over, and not only this step."""
+    if MOCK or budget.used_up():
+        return "everything is done" in reply.lower()
+    return pick(
+        "Has this person completed their whole task?",
+        f"The whole task: {task}\nThe small step they were given: {step}\nThey said: {reply}",
+        {
+            "all": "Yes, the whole task is complete, for example the message is sent or the bill "
+                   "is paid",
+            "step": "No, or they only completed a part of it, or it is not clear",
+        },
+        sure=0.6,
+    ) == "all"
 
 
 def judge_progress(step, reply, work="", said=""):
@@ -249,15 +303,19 @@ def judge_progress(step, reply, work="", said=""):
         f"Coach asked: What did you get done?\nPerson replied: {reply}"
         + attach("Their work", work),
         {
-            "did_it": "They finished the step",
+            "did_it": "They finished the step, even if they were quick, found it easy, or "
+                      "complain about it or the coach",
             "partly": "They did some of the step and it is going fine, but it is not "
                       "finished yet",
             "struggling": "They want to do the step but something is in their way: they "
                           "are stuck, confused or got an error, it is too hard or does "
-                          "not work, they do not know how, or they ask for help. Trying "
+                          "not work, they do not know how, or they ask the coach to "
+                          "tell, show or write something that helps with the task, such as an "
+                          "example, a script, a recipe, ideas or an explanation. Trying "
                           "and failing counts, and so does saying they could not do it",
-            "too_easy": "They say the step is too basic, too easy or obvious, or that "
-                        "they had already done it before or are further along than that",
+            "too_easy": "They say the step is too basic, too easy or obvious, or that they "
+                        "had already done it before the coach asked. If they did it just now, "
+                        "that is not this one",
             "not_done": "They did not try, and the step being hard is not the reason: "
                         "they were busy, tired, bored or distracted, will do it later, "
                         "refuse, or change the subject, such as asking for a joke",
@@ -272,9 +330,38 @@ def new_strictness(strictness, result):
         return 0  # never be strict with someone who is ill or very upset
     if result == "not_done":
         return min(strictness + 1, len(TONES) - 1)
-    if result in ("did_it", "partly"):
+    if result in ("did_it", "partly", "enough"):
         return max(strictness - 1, 0)
     return strictness  # struggling and "too easy" are fine, so nothing changes
+
+
+def find_reason(task):
+    """If they already said why they are putting it off, return that part of what they said.
+    Otherwise return "", and the coach asks."""
+    if MOCK or budget.used_up():
+        return task.partition(" because ")[2]
+    if pick(
+        "A person says what they are putting off. Do they also say why they haven't done it?",
+        f"The person said: {task}",
+        {
+            "reason": "They say why: a feeling such as bored, tired or scared, an excuse, or "
+                      "something they find hard or don't understand",
+            "task": "They only say what the task is. Its subject, size, length or deadline is "
+                    "not a reason. An essay about why people do something is also only a task",
+        },
+        sure=0.9,
+    ) != "reason":
+        return ""
+    try:
+        reply = ask_llm("Copy only the words that say WHY the person hasn't done their task, "
+                        "exactly as they wrote them, in the same language. Leave out what the "
+                        "task is. Write nothing else.", task)
+    except Exception as error:
+        print("Could not copy the reason:", error)
+        return task
+    # Only use the copy if the words really are theirs
+    said, copied = (" ".join(text.split()).strip(" .\"'") for text in (task, reply))
+    return copied if copied and copied in said else task
 
 
 def ask_blocker(task, strictness=0, language=None, reference=""):
@@ -283,9 +370,11 @@ def ask_blocker(task, strictness=0, language=None, reference=""):
         back = f"(Strictness {strictness}) Back to your task. " if strictness else ""
         return back + "Is it too big, unclear, boring, or are you worried it won't be good?"
     instruction = (
-        "Ask exactly ONE short question to find out why they are stuck: is the "
-        "task too big, unclear, boring, or are they afraid of doing it badly? "
-        "Do not give advice yet."
+        "Ask exactly ONE short, natural question to find out what is stopping them. Make it "
+        "about this exact task: guess the one or two things that most often stop people with "
+        "a task like this, name them in everyday words, and leave room for another answer. "
+        "Sound like a friend and not a form, so never list more than two reasons, and don't "
+        "open with 'Hey' or a comment such as 'I get it'. Do not give advice yet."
     )
     if strictness:
         instruction += (" You already asked this and they changed the subject. Say so, "
@@ -314,6 +403,18 @@ def find_repeat(blocker, past_excuses):
     if choice is None or choice == "new":
         return None
     return past_excuses[int(choice.removeprefix("past_"))]
+
+
+def let_rest(task, what_they_said, language=None):
+    """They are ill or very upset before they even start, so the task can wait."""
+    if MOCK:
+        return "Rest comes first, and this can wait. When you're ready, how far have you got?"
+    return ask_llm(
+        "They are ill or going through something hard. Show that you care about exactly what they "
+        "said, and tell them that resting comes first and the task can wait. Then say that they "
+        "can carry on whenever they feel ready, by telling you how far they have got with it. "
+        "Don't push, plan or give advice about the task.",
+        f"What I'm avoiding: {task}\nWhat I said: {what_they_said}", max_words=45, language=language)
 
 
 def ask_detail(task, blocker, details="", strictness=0, language=None, reference="",
@@ -404,7 +505,7 @@ def first_step(task, blocker, plan, times=1, details="", strictness=0, language=
         f"You made them a plan of {len(plan)} steps. Say in a few words how many steps "
         "it has, then tell them to do this first step now: "
         f"{plan[0]} They have five minutes, so say exactly which part to begin with. "
-        "End by telling them to go." + LEVEL + TIP
+        "End by telling them to go." + LEVEL + tip_for(task)
     )
     if reference:
         instruction += USE_FILE
@@ -535,6 +636,19 @@ def judge_help(advice, reply):
     ) or "stuck"  # if unsure, keep helping
 
 
+def main_point(text):
+    """The part of a long answer that is said aloud. The rest is only shown on the screen."""
+    first = text.strip().split("\n")[0]
+    if len(first.split()) <= 60:
+        return first
+    spoken = ""
+    for sentence in re.split(r"(?<=[.?!।])\s+", first):
+        if spoken and len(f"{spoken} {sentence}".split()) > 45:
+            break
+        spoken = f"{spoken} {sentence}".strip()
+    return spoken
+
+
 def solve(task, blocker, step, talk, details="", language=None, reference="", work=""):
     """Help with what they are stuck on. talk is what was said about the problem so far."""
     tries = talk.count("\nYou: ")  # how many ideas did not work
@@ -547,12 +661,20 @@ def solve(task, blocker, step, talk, details="", language=None, reference="", wo
         "step. If it asks a question, answer exactly that, first and completely: if they "
         "ask for three things, name three. If it describes a problem, say what is most "
         "likely wrong or missing, then exactly what to do about it. If they do not understand an idea, "
-        "explain it simply. If it is schoolwork, explain the method instead of giving the "
-        "answer. Being right matters more than anything else: check every fact before you "
-        "write it, do not make up number examples, and if their result could be correct, "
+        "explain it simply. If it is schoolwork, teach the method and stop before the result: "
+        "never write out the answer to their own question, even though you know it, and leave "
+        "the last steps to them. If it is not schoolwork, such as a message, a phone call, a "
+        "form or a meal, give them the real thing in part two: the exact words to send or say, "
+        "or how to make it with what they have, so they can use it straight away. Being right matters more than anything else: check every fact before you "
+        "write it, keep each name and amount with the right person, do not make up number "
+        "examples, and if their result could be correct, "
         "say so. If you need a detail to know the cause, give your best idea and ask for "
-        "that detail. Talk only about the problem, not the next step. End by asking if "
-        "that fixed it." + LEVEL
+        "that detail. Talk only about the problem, not the next step. Write your answer in "
+        "two parts with an empty line between them. Part one is at most 35 words and is the "
+        "only part said aloud: the most useful thing to know or do. Part two is only shown "
+        "on the screen, in one to three short paragraphs of 60 to 110 words together: why "
+        "it works, the steps in order, or an example. Don't repeat part one, and don't write "
+        "headings or mention the parts. End with one short question in their language that asks if that helped." + LEVEL
     )
     if tries:
         instruction += (" If they say your earlier idea did not work, do not repeat it: use "
@@ -564,7 +686,7 @@ def solve(task, blocker, step, talk, details="", language=None, reference="", wo
                    about(task, blocker, details, reference)
                    + f"\n\nThe step I am stuck on: {step}\nWhat we said about it:\n{talk}"
                    + attach("My work", work),
-                   max_words=75, language=language, think="high")
+                   max_words=150, language=language, think="high")
 
 
 # What the coach should do for each result of judge_progress. {step} is from the plan.
@@ -576,6 +698,9 @@ REPLIES = {
             "once if there are no mistakes. This was the step: {step}",
     "partly": "They did part of their step. Praise that in a few words, then tell them "
               "which part of the same step to do next: {step}",
+    "enough": "They have worked on the last step three times now. That is enough, even if it is "
+              "not perfect. Praise the effort in a few words, then move them on to the next "
+              "step of the plan: {step}",
     "too_easy": "They said the last step was too basic. That is useful to know and not "
                 "an excuse, so do not scold them or defend it. Say in a few words that "
                 "you have made the plan harder, then give them this step: {step}",
@@ -599,14 +724,15 @@ def check_in(task, blocker, step, what_they_did, result, strictness=0, details="
         start = f"(Strictness {strictness}) " if strictness else ""
         return start + {
             "did_it": f"Nice, that counts. Next: {step}. Go!",
+            "enough": f"Good, that's enough on that one. Next: {step}. Go!",
             "last": "Nice, that was the last step. Read it through once. Go!",
             "partly": f"Good start. Keep going: {step}. Go!",
             "too_easy": f"Fair enough, I made it harder. Try this: {step}. Go!",
             "solved": f"Great, that's fixed. Back to your step: {step}. Go!",
         }.get(result, f"Just do the first line of this: {step}. Go!")
-    extra = TIP
+    extra = tip_for(task)
     if result != "not_done":  # someone who skipped a step may need a very easy start
-        extra = LEVEL + TIP
+        extra = LEVEL + tip_for(task)
     if photo:  # the notes are the advice. Asked for a tip as well, it makes one up
         extra = (" Your notes are the only advice you give: don't add a tip, a method or "
                  "anything else to do, and don't ask for something the photo already shows.")

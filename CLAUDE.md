@@ -14,8 +14,8 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
 ## How the app should work
 
 1. The user says what they are avoiding, in any language mix. (built)
-2. The coach asks one question to find the blocker: too big, unclear, boring, or
-   afraid of doing it badly. (built)
+2. The coach asks one natural question to find the blocker, with one or two guesses that fit
+   this task. If the user already said why, it skips this question. (built)
 3. It asks two follow-up questions about the task: how far the user has got, and what the
    finished thing should be. Then it makes a plan of 5 to 10 steps at their level, gives
    the first one and starts a 5-minute timer. (built)
@@ -24,7 +24,9 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    is not an excuse: the coach makes the rest of the plan harder. (built)
    Struggling is not an excuse either. Someone who is stuck, or presses "I'm stuck", goes to
    the help stage, which has no timer. The coach suggests a fix, tries another if that
-   fails, and then returns to the same step. It must be 80% sure before it blames anyone.
+   fails, and then returns to the same step. Help can be up to 150 words: the main point is said
+   aloud, and the rest is shown in a box that scrolls. Other replies stay short, because they are
+   read aloud. With schoolwork it teaches the method and never gives the answer. It must be 80% sure before it blames anyone.
    "Say it instead of typing" pauses the timer and turns speech into a tidy draft (Dictate).
    They can edit it, copy it or have it checked. It must stay in the user's own words.
 5. It remembers excuses, but never counts a real struggle as one: "third time you've said you'll do it after dinner." It
@@ -59,6 +61,11 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
 14. "Hear the coach in your own voice": the user reads a consent sentence with a new word each time, and
    voice cloning speaks the coach's lines. The recording stays in memory only and is never saved.
    Don't weaken the consent check. The care message always uses the normal voice. (built)
+15. A greeting or small talk is not a task: the app asks again. Someone who is ill or grieving before the
+   plan is told to rest first. If they say the whole task is finished, it ends there with all the fuel.
+   After three half-done tries at a step, the plan moves on. (built)
+16. The coach never works out a sum in a step or tip, because it gets them wrong without thinking. For
+   chores such as a message, a call or a meal, the help stage writes the real words or steps. (built)
 
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
@@ -102,7 +109,9 @@ and say so if another file has to change.
 - Prism: `client.decisions.create`, model `sarvam-prism`. A `choice` question matches
   a new excuse to past ones. It counts as a repeat only at 80% probability or more.
   Prism also judges the check-in answer, tells struggling from excuses and spots changes
-  of subject. Too many requests at once give error 429, so `pick` waits and tries again.
+  of subject.
+- Too many requests give error 429: about 60 chat replies a minute, 120 for Prism, 50 for Gemma. Wrap
+  every call in `voice.patiently`, which waits and tries again.
 - Photos: `client.chat.completions_v2`, model `gemma4`, with the picture as base64 in an `image_url`
   part. Sarvam 105B can't see pictures. About a second and a few paise each.
 - Own voice: `client.voice_cloning.convert` with `ref_audio` (5 to 15 seconds), at most 1,000

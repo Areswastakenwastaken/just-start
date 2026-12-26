@@ -18,7 +18,7 @@ helps when you get stuck, and turns every finished step into rocket fuel.
 ## What it does
 
 1. **You say what you're avoiding**, out loud or typed, in any mix of languages.
-2. **It finds out why.** Too big? Unclear? Boring? Afraid of doing it badly?
+2. **It finds out why**, unless you've already said. Too big? Boring? Afraid of doing it badly?
 3. **It makes a plan of 5 to 10 steps** at your level, after two quick questions.
 4. **You do one step**, with a five-minute timer running. Don't feel like typing? Say your draft
    out loud and get it back as tidy text.

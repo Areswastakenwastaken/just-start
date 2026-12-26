@@ -163,10 +163,11 @@ def see(photo, step):
         return ""
 
 
-def coach_says(text, own_voice=True):
-    """Save the coach's line and its audio, so page refreshes don't pay for it again."""
+def coach_says(text, own_voice=True, spoken=None):
+    """Save the coach's line and its audio, so page refreshes don't pay for it again.
+    spoken is the part to say aloud, when that is not all of it."""
     try:
-        audio = voice.speak(text, voice.LANGUAGES.get(chosen, s.get("language", "en-IN")),
+        audio = voice.speak(spoken or text, voice.LANGUAGES.get(chosen, s.get("language", "en-IN")),
                             s.get("my_voice") if own_voice else None)
     except Exception as error:
         print("Speech failed, showing text only:", error)
@@ -178,10 +179,11 @@ def switch_language():
     """Repeat the current line in the newly chosen language."""
     s.line_language = chosen  # set first, so a failure is not retried forever
     try:
-        line = voice.translate(s.line, chosen)
+        parts = [part for part in s.line.splitlines() if part.strip()]
+        line = "\n\n".join(voice.translate_all(parts, chosen))
         if "step" in s:
             s.step = line if s.step == s.line else voice.translate(s.step, chosen)
-        coach_says(line)
+        coach_says(line, spoken=coach.main_point(line) if s.stage == "help" else None)
         if "plan" in s:
             s.plan = voice.translate_all(s.plan, chosen)
     except Exception as error:
@@ -190,11 +192,18 @@ def switch_language():
 
 
 def show_line(text, note=""):
-    """Put a line in the middle of the screen. The words float in one after another."""
+    """Put a line in the middle of the screen. The words float in one after another.
+    A very long answer gets a box that scrolls, so it takes no more room than a short one."""
+    first, *rest = [part for part in text.splitlines() if part.strip()]
     words = " ".join(f'<span style="animation-delay:{i * 0.07:.2f}s">{escape(word)}</span>'
-                     for i, word in enumerate(text.split()))
+                     for i, word in enumerate(first.split()))
+    more = "".join(f'<p class="more">{escape(part)}</p>' for part in rest)
     size = "long" if len(text) > 150 else "short"
-    middle.html(f'<p class="note">{escape(note)}</p><p class="line {size}">{words}</p>')
+    if len(text) > 450:
+        size += " scroll"
+        note = f"{note} · Scroll to read it all" if note else "Scroll to read it all"
+    middle.html(f'<p class="note">{escape(note)}</p>'
+                f'<div class="line {size}" tabindex="0"><p>{words}</p>{more}</div>')
 
 
 def show_coach(note=""):
@@ -238,11 +247,31 @@ def give_points(points, reason):
 def give_help(problem):
     """Suggest a way to fix what they are stuck on, then ask if it worked."""
     talk = s.talk + f"Me: {problem}\n"
-    coach_says(coach.solve(s.task, s.blocker, s.plan[s.at], talk, s.details,
-                           language=chosen, reference=s.get("reference", ""),
-                           work=s.get("work", "")))
+    answer = coach.solve(s.task, s.blocker, s.plan[s.at], talk, s.details, language=chosen,
+                         reference=s.get("reference", ""), work=s.get("work", ""))
+    coach_says(answer, spoken=coach.main_point(answer))
     s.talk = talk + f"You: {s.line}\n"  # so the next idea is a different one
     s.stage = "help"
+
+
+def ask_about_task(reason):
+    """We know why they are stuck, so ask the first follow-up question about the task."""
+    s.blocker = reason
+    s.counts = store.count_excuses()
+    s.rested = coach.is_unwell(reason, s.get("line") or "")
+    if s.rested or coach.is_struggling(reason):
+        s.excuse = None  # being ill or finding it hard is not an excuse, so don't count it
+    else:
+        s.excuse = coach.find_repeat(reason, list(s.counts)) or reason
+    s.details = ""  # the follow-up questions and their answers
+    s.asked = 1
+    if s.rested:
+        s.strictness = 0
+        coach_says(coach.let_rest(s.task, reason, language=chosen))
+    else:
+        coach_says(coach.ask_detail(s.task, reason, strictness=s.strictness, language=chosen,
+                                    reference=s.get("reference", "")))
+    s.stage = "details"
 
 
 def carry_on(result, what_they_said, work=""):
@@ -262,7 +291,10 @@ def carry_on(result, what_they_said, work=""):
         notes = coach.find_mistakes(s.task, s.step, work, compare_with,
                                     language=chosen) if work else ""
     strictness = coach.new_strictness(s.strictness, result)
-    if result == "did_it" and at + 1 < len(plan):
+    goes = s.get("goes", 0) + 1 if result == "partly" else 0  # tries at this same step
+    if goes == 3 and at + 1 < len(plan):
+        result = "enough"  # don't keep them on one step for ever
+    if result in ("did_it", "enough") and at + 1 < len(plan):
         at += 1
     elif result == "did_it" and work:
         result = "last"  # stay, so they can read the notes on their work
@@ -280,12 +312,13 @@ def carry_on(result, what_they_said, work=""):
     start_timer()
     if at != s.at:
         s.pop("draft", None)  # the next step starts with an empty draft
+    s.goes = 0 if at != s.at else goes
     s.plan, s.at, s.details, s.notes, s.strictness = plan, at, details, notes, strictness
     if reference:
         s.reference = reference
     s.pop("work", None)  # it has been checked
     s.pop("photo", None)
-    if result in ("did_it", "last", "partly"):
+    if result in ("did_it", "last", "partly", "enough"):
         reason = "Good try." if result == "partly" else "Step done."
         s.reward = give_points(store.STEP_POINTS, reason)
 
@@ -395,10 +428,19 @@ with st.container(key="panel"):
             if answer:
                 with st.spinner("Thinking..."):
                     s.task, s.language = answer
-                    coach_says(coach.ask_blocker(s.task, language=chosen,
-                                                 reference=s.get("reference", "")))
-                s.stage = "blocker"
-                next_page()
+                    named_task = "reference" in s or coach.is_task(s.task)
+                    reason = coach.find_reason(s.task) if named_task else ""
+                    if reason:  # they already said why, so don't ask
+                        ask_about_task(reason)
+                    elif named_task:
+                        coach_says(coach.ask_blocker(s.task, language=chosen,
+                                                     reference=s.get("reference", "")))
+                        s.stage = "blocker"
+                if named_task:
+                    next_page()
+                s.pending = None
+                st.info("Hi! Tell me one thing you've been putting off, big or small, and I'll "
+                        "help you start it.")
             if st.button("Change the coach's voice" if "my_voice" in s
                          else "Hear the coach in your own voice", icon=":material/graphic_eq:",
                          type="tertiary", width="stretch"):
@@ -437,23 +479,13 @@ with st.container(key="panel"):
             show_coach(note=f"Using {s.reference_name}" if "reference" in s else "")
             if answer:
                 with st.spinner("Thinking..."):
-                    s.blocker, s.language = answer
-                    if coach.is_diverting(s.line, s.blocker):
+                    reason, s.language = answer
+                    if coach.is_diverting(s.line, reason):
                         s.strictness = coach.new_strictness(s.strictness, "not_done")
                         coach_says(coach.ask_blocker(s.task, s.strictness, language=chosen,
                                                      reference=s.get("reference", "")))
                         next_page()
-                    s.counts = store.count_excuses()
-                    if coach.is_struggling(s.blocker):
-                        s.excuse = None  # finding it hard is not an excuse, so don't count it
-                    else:
-                        s.excuse = coach.find_repeat(s.blocker, list(s.counts)) or s.blocker
-                    s.details = ""  # the follow-up questions and their answers
-                    s.asked = 1
-                    coach_says(coach.ask_detail(s.task, s.blocker, strictness=s.strictness,
-                                                language=chosen,
-                                                reference=s.get("reference", "")))
-                    s.stage = "details"
+                    ask_about_task(reason)
                 next_page()
 
         elif s.stage == "details":
@@ -463,6 +495,10 @@ with st.container(key="panel"):
                 with st.spinner("Thinking..."):
                     text, s.language = answer
                     reference = s.get("reference", "")
+                    if not s.rested and coach.is_unwell(text, s.line):
+                        s.rested, s.strictness = True, 0  # say this once, then trust them
+                        coach_says(coach.let_rest(s.task, text, language=chosen))
+                        next_page()
                     if coach.is_diverting(s.line, text):
                         s.strictness = coach.new_strictness(s.strictness, "not_done")
                         coach_says(coach.ask_detail(s.task, s.blocker, s.details, s.strictness,
@@ -573,6 +609,9 @@ with st.container(key="panel"):
                         result = "not_done"
                     else:
                         result = coach.judge_progress(s.plan[s.at], what_they_did, work, s.step)
+                    if (result in ("did_it", "too_easy", None) and not work
+                            and coach.is_all_done(s.task, s.plan[s.at], what_they_did)):
+                        finish(True, store.STEP_POINTS + store.FINISH_POINTS)
                     if result == "struggling":
                         s.talk = ""
                         give_help(what_they_did)

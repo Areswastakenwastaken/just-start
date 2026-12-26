@@ -3,6 +3,7 @@ import base64
 import io
 import os
 import re
+import time
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
@@ -27,15 +28,30 @@ def get_client():
     return SarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"])
 
 
+def patiently(request):
+    """Send a request to Sarvam, and try again if it is worth it. Sarvam allows about 60 chat
+    replies a minute, and answers 429 when that is used up. The waits are short, because
+    someone is looking at the screen."""
+    for wait in (2, 5, None):
+        try:
+            return request()
+        except Exception as error:
+            busy = getattr(error, "status_code", None) == 429 and "quota" not in str(error)
+            dropped = type(error).__name__ in ("RemoteProtocolError", "ReadError") and wait == 2
+            if wait is None or not (busy or dropped):
+                raise
+            time.sleep(wait)
+
+
 def listen(wav_bytes):
     """Audio in, (text, language code) out. Clips must be under 30 seconds."""
     if MOCK:
         return "I have to write my lab report but I don't feel like it", "en-IN"
-    result = get_client().speech_to_text.transcribe(
+    result = patiently(lambda: get_client().speech_to_text.transcribe(
         file=("clip.wav", wav_bytes, "audio/wav"),
         model="saaras:v4",
         mode="transcribe",
-    )
+    ))
     budget.add(seconds(wav_bytes) * budget.LISTEN)
     return result.transcript.strip(), result.language_code or "en-IN"
 
@@ -122,22 +138,22 @@ def speak(text, language, own_voice=None):
     if own_voice:
         try:
             # Sending the recording each time means that Sarvam doesn't save the voice
-            result = get_client().voice_cloning.convert(
+            result = patiently(lambda: get_client().voice_cloning.convert(
                 text=text[:1000],
                 ref_audio=("voice.wav", own_voice, "audio/wav"),
                 language_code=language,
                 output_audio_codec="wav",
-            )
+            ))
             budget.add(len(text[:1000]) * budget.OWN_VOICE)
             return base64.b64decode(result.audio_b64)
         except Exception as error:
             print("Their own voice failed, using the normal one:", error)
-    result = get_client().text_to_speech.convert(
+    result = patiently(lambda: get_client().text_to_speech.convert(
         text=text[:2500],
         language_code=language,
         model="bulbul:v3",
         speaker="shubh",  # TODO: try other voices
-    )
+    ))
     budget.add(len(text[:2500]) * budget.SPEAK)
     return base64.b64decode(result.audios[0])
 
@@ -149,15 +165,15 @@ def translate(text, language_name):
     if budget.used_up():
         return text
     text = " ".join(text.split())[:1000]  # it stops at a new line, and at 1,000 letters
-    result = get_client().text.translate(
+    result = patiently(lambda: get_client().text.translate(
         input=text,
         source_language_code="auto",
         target_language_code=LANGUAGES[language_name],
         model="mayura:v1",
         mode="modern-colloquial",  # everyday speech, not formal
-    )
+    ))
     budget.add(len(text) * budget.TRANSLATE)
-    return result.translated_text
+    return (result.translated_text or "").strip() or text  # never leave the screen blank
 
 
 def translate_all(lines, language_name):
