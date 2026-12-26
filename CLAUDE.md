@@ -22,7 +22,10 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
 4. When the timer ends, it asks aloud what got done. A finished step leads to the next one
    in the plan, a half-done step continues, and a skipped step gets smaller. "Too basic"
    is not an excuse: the coach makes the rest of the plan harder. (built)
-5. It remembers excuses: "third time you've said you'll do it after dinner." It
+   Struggling is not an excuse either. Someone who is stuck, or presses "I'm stuck", goes to
+   the help stage, which has no timer. The coach suggests a fix, tries another if that
+   fails, and then returns to the same step. It must be 80% sure before it blames anyone.
+5. It remembers excuses, but never counts a real struggle as one: "third time you've said you'll do it after dinner." It
    teases from the third time on. (built)
 6. Each step comes with a practical tip. (built)
 7. The coach starts kind (strictness 0) and gets stricter, up to 3, when the user
@@ -49,7 +52,7 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `reader.py`: turns an uploaded file into text. Text files are free to open; Sarvam
   reads PDFs, Word files and photos
 - `app.py`: Streamlit page, timer and stages (task -> blocker -> details
-  -> timer -> check_in, which loops back to timer)
+  -> timer -> check_in, which loops back to timer. Someone stuck goes to help first)
 - `store.py`: history in JSON files, points. Online, a cookie gives each visitor their
   own file in `histories/`. On your own computer it is always `history.json`
 - `rocket.py`: the rocket trip: its list of places and the facts it passes
@@ -68,13 +71,14 @@ and say so if another file has to change.
 - Speech to text: `saaras:v4`, clips under 30 seconds.
 - Chat: `client.chat.completions_v2`, model `sarvam-105b`. Thinking is on unless
   `reasoning_effort="none"` (`None` does not turn it off). Without it a reply takes about
-  half a second instead of 5 to 10. Only plans and checking work use it. Thinking tokens
-  count towards `max_tokens`, so a low limit can return empty content.
+  half a second instead of 5 to 10. Plans and checking work use "low". Solving a problem
+  uses "high", because "low" sometimes gave wrong sums. Thinking tokens count towards `max_tokens`, so a low limit can return empty content.
 - Text to speech: `bulbul:v3`. The parameter is `language_code`, NOT
   `target_language_code`. Max 2,500 characters, 11 languages.
 - Prism: `client.decisions.create`, model `sarvam-prism`. A `choice` question matches
   a new excuse to past ones. It counts as a repeat only at 80% probability or more.
-  Prism also judges the check-in answer and spots changes of subject.
+  Prism also judges the check-in answer, tells struggling from excuses and spots changes
+  of subject. Too many requests at once give error 429, so `pick` waits and tries again.
 - Translate: `client.text.translate`, model `mayura:v1`, max 1,000 characters. Here
   the parameter IS `target_language_code`.
 - Document AI: `client.doc_ai.parse` starts a job, then poll `get_status` and fetch

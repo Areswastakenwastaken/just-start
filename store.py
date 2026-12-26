@@ -55,7 +55,7 @@ def save_session(task, blocker, excuse, step):
         "when": now().isoformat(timespec="minutes"),
         "task": task,
         "blocker": blocker,  # their exact words this time
-        "excuse": excuse,    # the first wording of this excuse, used for counting
+        "excuse": excuse,    # the first wording of this excuse, or None for a struggle
         "step": step,
         "started": None,     # not known until they press a Stop button
         "rewards": [],       # points earned, each with the time they were earned
@@ -93,4 +93,5 @@ def points_today():
 def count_excuses():
     """How often each excuse was used, such as {"after dinner": 2}."""
     # Sessions saved before excuse memory existed only have a "blocker"
-    return Counter(h.get("excuse", h["blocker"]) for h in load_history())
+    excuses = (h.get("excuse", h["blocker"]) for h in load_history())
+    return Counter(excuse for excuse in excuses if excuse)  # None means a real struggle

@@ -1,5 +1,6 @@
 """PERSON 2: what the coach says. Most of the app's personality lives here."""
 import re
+import time
 
 from voice import MOCK, get_client
 
@@ -19,6 +20,12 @@ TONES = [
     "Tone: very strict, like a tough sports coach. Blunt orders. Say that excuses "
     "and changing the subject are over, and that the step happens now.",
 ]
+
+# In practice mode, these words mean that someone is struggling
+MOCK_STRUGGLES = ("stuck", "understand", "too hard", "too big", "unclear", "how")
+
+# These answers blame the person, so Prism must always be at least 80% sure of them
+BLAMING = ("excuse", "not_done", "diverting")
 
 FOLLOW_UPS = 2  # how many questions the coach asks about the task before planning
 
@@ -45,8 +52,8 @@ USE_FILE = (
 
 
 def ask_llm(instruction, user_text, max_words=35, strictness=0, language=None,
-            think=False):
-    """Ask Sarvam 105B. Thinking first gives better plans, but is slower."""
+            think="none"):
+    """Ask Sarvam 105B. Thinking ("low" to "high") gives better answers, but is slower."""
     if language:
         language_rule = (f"Reply only in {language}, in its usual script, even if the "
                          "user wrote in another language. Common English words are fine.")
@@ -60,7 +67,7 @@ def ask_llm(instruction, user_text, max_words=35, strictness=0, language=None,
                 f"{instruction}\n\n{language_rule}"},
             {"role": "user", "content": user_text},
         ],
-        reasoning_effort="low" if think else "none",
+        reasoning_effort=think,
         max_tokens=8192,  # hidden thinking counts too; 2048 sometimes left no reply
     )
     text = reply.choices[0].message.content
@@ -89,19 +96,26 @@ def about(task, blocker="", details="", reference=""):
 
 def pick(instructions, text, options, sure=0.8):
     """Ask Prism to pick one option. Returns None if it fails or is unsure."""
-    try:
-        result = get_client().decisions.create(
-            model="sarvam-prism",
-            state=text,
-            questions={"q": {"type": "choice", "instructions": instructions,
-                             "criteria": options}},
-        )
-    except Exception as error:
-        # These checks are a bonus, so the app carries on without them.
-        print("Prism check failed:", error)
-        return None
+    for wait in (1, 2, 4, None):
+        try:
+            result = get_client().decisions.create(
+                model="sarvam-prism",
+                state=text,
+                questions={"q": {"type": "choice", "instructions": instructions,
+                                 "criteria": options}},
+            )
+            break
+        except Exception as error:
+            # 429 means too many requests at once, so wait a moment and try again
+            if wait and getattr(error, "status_code", None) == 429:
+                time.sleep(wait)
+                continue
+            # These checks are a bonus, so the app carries on without them.
+            print("Prism check failed:", error)
+            return None
     answer = result.answers["q"]
-    # Usually it must be 80% sure, so that we don't accuse them wrongly
+    if answer.choice in BLAMING:
+        sure = max(sure, 0.8)
     return answer.choice if answer.probabilities[answer.choice] >= sure else None
 
 
@@ -125,32 +139,53 @@ def is_diverting(question, reply):
     ) == "diverting"
 
 
-def is_unwell(reply):
+def is_struggling(reason):
+    """True if something about the task is hard for them, so it is not an excuse.
+    It must be 80% sure before it calls anything an excuse."""
+    if MOCK:
+        return any(word in reason.lower() for word in MOCK_STRUGGLES)
+    return pick(
+        "Why has this person not started their task?",
+        f"The person said: {reason}",
+        {
+            "struggle": "Something about the task is hard for them: they do not "
+                        "understand it, do not know how or where to start, find it too "
+                        "big or confusing, something does not work, they lack something "
+                        "they need, or they are afraid of doing it badly",
+            "excuse": "The task itself is not the problem: they are putting it off, "
+                      "bored, tired, busy, distracted, not in the mood or will do it later",
+        },
+    ) != "excuse"
+
+
+def is_unwell(reply, coach_said=""):
     """True if they are ill or very upset. 50% sure is enough to be kind."""
     if MOCK:
         return "sick" in reply.lower()
     return pick(
-        "Is this person going through something serious?",
-        f"Person said: {reply}",
+        "Is this person going through something serious in their life? Problems with "
+        "their work or its results do not count.",
+        (f"Coach said: {coach_said}\n" if coach_said else "") + f"Person said: {reply}",
         {
             "unwell": "They are ill, in pain, very upset or grieving, or there is an "
                       "emergency or illness in their family",
             "fine": "Nothing serious: they are only busy, tired, bored, distracted, "
-                    "stuck, or did the work",
+                    "stuck, getting wrong or negative results, or did the work",
         },
         sure=0.5,
     ) == "unwell"
 
 
 def judge_progress(step, reply, work="", said=""):
-    """Returns unwell, did_it, partly, too_easy, not_done, needs_help, or None if unsure.
+    """Returns unwell, did_it, partly, too_easy, struggling, not_done, or None if unsure.
     step is from the plan and said is how the coach put it, which may be a smaller part.
     If they uploaded their work, that counts for more than what they say."""
-    if is_unwell(reply):
+    if is_unwell(reply, said or step):
         return "unwell"
     if MOCK:
         for word, result in (("joke", "not_done"), ("basic", "too_easy"),
-                             ("half", "partly"), ("how", "needs_help"),
+                             ("half", "partly"),
+                             *((word, "struggling") for word in MOCK_STRUGGLES),
                              ("not", "not_done")):
             if word in reply.lower():
                 return result
@@ -166,15 +201,19 @@ def judge_progress(step, reply, work="", said=""):
         + attach("Their work", work),
         {
             "did_it": "They finished the step",
-            "partly": "They made a real try and did some of the step, but it is not "
+            "partly": "They did some of the step and it is going fine, but it is not "
                       "finished yet",
+            "struggling": "They want to do the step but something is in their way: they "
+                          "are stuck, confused or got an error, it is too hard or does "
+                          "not work, they do not know how, or they ask for help. Trying "
+                          "and failing counts, and so does saying they could not do it",
             "too_easy": "They say the step is too basic, too easy or obvious, or that "
                         "they had already done it before or are further along than that",
-            "not_done": "They did not do the step, refuse, make an excuse, or change "
-                        "the subject to something unrelated, such as asking for a joke",
-            "needs_help": "They ask how to do the step, or say they do not understand "
-                          "it or do not know what to write",
+            "not_done": "They did not try, and the step being hard is not the reason: "
+                        "they were busy, tired, bored or distracted, will do it later, "
+                        "refuse, or change the subject, such as asking for a joke",
         },
+        sure=0.6,
     )
 
 
@@ -186,7 +225,7 @@ def new_strictness(strictness, result):
         return min(strictness + 1, len(TONES) - 1)
     if result in ("did_it", "partly"):
         return max(strictness - 1, 0)
-    return strictness  # "too easy" and asking for help are fine, so nothing changes
+    return strictness  # struggling and "too easy" are fine, so nothing changes
 
 
 def ask_blocker(task, strictness=0, language=None, reference=""):
@@ -282,7 +321,8 @@ def make_plan(task, blocker, details="", language=None, reference="", done=(),
         "sentence, because the coach helps them split a step when they need it. Give "
         "bigger chunks to people with more experience. Together the steps must cover "
         "everything that is left, so group similar work, and the last step ends with the "
-        "task finished. If the task is huge, plan its first useful version. Put the steps "
+        "task finished. If they are stuck because something is hard for them, let the "
+        "first step solve exactly that. If the task is huge, plan its first useful version. Put the steps "
         "in the order to do them, be specific to this task, and do not invent facts about "
         "it. Write each step on its own line as a short order of at most 15 words, with "
         "no numbers and nothing before or after the plan." + LEVEL
@@ -296,7 +336,7 @@ def make_plan(task, blocker, details="", language=None, reference="", done=(),
         text += f"\n\nWhat I said about your last step: {too_easy}"
     for attempt in range(2):  # it rarely gives too few steps, so ask once more
         steps = read_plan(ask_llm(instruction, text, max_words=160, language=language,
-                                  think=True))
+                                  think="low"))
         if len(steps) >= fewest:
             break
     if not steps:
@@ -362,8 +402,74 @@ def find_mistakes(task, step, work, reference="", language=None):
         "mistake: if you find none, say so and name one thing that is good.",
         f"My task: {task}\nThe step I was doing: {step}" + attach("My work", work)
         + attach("My reference file", reference),
-        max_words=90, language=language, think=True,
+        max_words=90, language=language, think="low",
     )
+
+
+def ask_problem(task, step, language=None):
+    """They pressed "I'm stuck", so ask what the problem is."""
+    if MOCK:
+        return "No problem, let's fix it. What are you stuck on?"
+    return ask_llm(
+        "They are stuck on their step and asked for help. Ask exactly ONE short, kind "
+        "question to find out what the problem is. Do not guess the answer yet.",
+        about(task) + f"\nThe step I am stuck on: {step}", language=language)
+
+
+def judge_help(advice, reply):
+    """After the coach's advice: returns unwell, solved, did_it, not_done or stuck."""
+    if is_unwell(reply, advice):
+        return "unwell"
+    if MOCK:
+        for word, result in (("joke", "not_done"), ("still", "stuck"),
+                             ("works", "solved"), ("finished", "did_it")):
+            if word in reply.lower():
+                return result
+        return "stuck"
+    return pick(
+        "The person was stuck on a step and the coach is helping. How are they now?",
+        f"Coach said: {advice}\nPerson replied: {reply}",
+        {
+            "solved": "The problem is fixed, or they understand it now, but they have not "
+                      "said that the step is finished",
+            "did_it": "They say the whole step is finished",
+            "stuck": "They describe a problem, answer the coach's question, ask something, "
+                     "or say the advice did not work or they still do not understand",
+            "not_done": "They do not want to try, make an excuse that has nothing to do "
+                        "with the problem, or change the subject to something unrelated",
+        },
+        sure=0.6,
+    ) or "stuck"  # if unsure, keep helping
+
+
+def solve(task, blocker, step, talk, details="", language=None, reference="", work=""):
+    """Help with what they are stuck on. talk is what was said about the problem so far."""
+    tries = talk.count("\nYou: ")  # how many ideas did not work
+    if MOCK:
+        return (f"Idea {tries + 1}: look at one finished example and copy its first line. "
+                "Did that fix it?")
+    instruction = (
+        "They are trying but got stuck, which is not an excuse, so be patient and never "
+        "push or scold them. Solve their problem: say what is most likely wrong or "
+        "missing, then exactly what to do about it. If they do not understand an idea, "
+        "explain it simply. If it is schoolwork, explain the method instead of giving the "
+        "answer. Being right matters more than anything else: check every fact before you "
+        "write it, do not make up number examples, and if their result could be correct, "
+        "say so. If you need a detail to know the cause, give your best idea and ask for "
+        "that detail. Talk only about the problem, not the next step. End by asking if "
+        "that fixed it." + LEVEL
+    )
+    if tries:
+        instruction += (" Your earlier ideas did not work, so do not repeat them. Use what "
+                        "they just told you and try something different.")
+    if tries >= 3:
+        instruction += (" You have tried several times now. Suggest a way around the "
+                        "problem, or exactly what to ask a teacher or friend.")
+    return ask_llm(instruction,
+                   about(task, blocker, details, reference)
+                   + f"\n\nThe step I am stuck on: {step}\nWhat we said about it:\n{talk}"
+                   + attach("My work", work),
+                   max_words=75, language=language, think="high")
 
 
 # What the coach should do for each result of judge_progress. {step} is from the plan.
@@ -381,8 +487,8 @@ REPLIES = {
     "not_done": "They did not do their step. If they changed the subject, do not go "
                 "along with it. Give them a much SMALLER first part of the same step: "
                 "{step}",
-    "needs_help": "They got stuck or asked something. Help with that first, then tell "
-                  "them to carry on with the same step: {step}",
+    "solved": "They were stuck, and you fixed the problem together. Say something nice "
+              "about that in a few words, then send them back to the same step: {step}",
     "unwell": "They are ill or very upset. Show you care and say resting is fine. Offer "
               "a small part of this step only for when they feel better: {step}",
     None: "Respond to what they said about their step. If they did not finish it, tell "
@@ -401,6 +507,7 @@ def check_in(task, blocker, step, what_they_did, result, strictness=0, details="
             "last": "Nice, that was the last step. Read it through once. Go!",
             "partly": f"Good start. Keep going: {step}. Go!",
             "too_easy": f"Fair enough, I made it harder. Try this: {step}. Go!",
+            "solved": f"Great, that's fixed. Back to your step: {step}. Go!",
         }.get(result, f"Just do the first line of this: {step}. Go!")
     extra = TIP
     if result != "not_done":  # someone who skipped a step may need a very easy start

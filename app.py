@@ -26,8 +26,9 @@ if not voice.MOCK and not os.getenv("SARVAM_API_KEY"):
     st.error("No API key found. Copy .env.example to .env and add your key.")
     st.stop()
 
-# The app moves through five stages: task -> blocker -> details -> timer -> check_in
+# The app moves through these stages: task -> blocker -> details -> timer -> check_in
 # After check_in it goes back to timer with the next step, until the plan is finished.
+# Someone who is stuck goes to the help stage first, and then back to the same step.
 s = st.session_state
 if "stage" not in s:
     s.stage = "task"
@@ -70,20 +71,20 @@ def get_answer():
         if s.stage in ("blocker", "details"):
             st.info("Got your file. Now answer my question.")
             return None
-        text = ("Here is my work." if s.stage == "check_in"
+        text = ("Here is my work." if s.stage in ("check_in", "help")
                 else f"The task in my file, {sent.files[0].name}")
     return (text, language) if text else None
 
 
 def save_file(file):
-    """At the check-in a file is their work. Before that it is something to refer to."""
+    """After the plan is made, a file is their work. Before that it is a reference."""
     try:
         with st.spinner("Reading your file..."):
             text = reader.read_file(file.name, file.getvalue())
     except reader.CannotRead as problem:
         st.warning(str(problem))
         return False
-    if s.stage == "check_in":
+    if s.stage in ("check_in", "help"):
         s.work = text
     else:
         s.reference = text
@@ -166,6 +167,43 @@ def give_points(points, reason):
     return message
 
 
+def give_help(problem):
+    """Suggest a way to fix what they are stuck on, then ask if it worked."""
+    talk = s.talk + f"Me: {problem}\n"
+    coach_says(coach.solve(s.task, s.blocker, s.plan[s.at], talk, s.details,
+                           language=chosen, reference=s.get("reference", ""),
+                           work=s.get("work", "")))
+    s.talk = talk + f"You: {s.line}\n"  # so the next idea is a different one
+    s.stage = "help"
+
+
+def carry_on(result, what_they_said, work=""):
+    """Go to the right step of the plan for this result, and start the timer again."""
+    plan, at, reference = s.plan, s.at, s.get("reference", "")
+    s.notes = coach.find_mistakes(s.task, s.step, work, reference,
+                                  language=chosen) if work else ""
+    s.strictness = coach.new_strictness(s.strictness, result)
+    if result == "did_it" and at + 1 < len(plan):
+        at += 1
+    elif result == "did_it" and work:
+        result = "last"  # stay, so they can read the notes on their work
+    elif result == "did_it":
+        finish(True, store.STEP_POINTS + store.FINISH_POINTS)
+    elif result == "too_easy":  # keep the finished steps, plan the rest again
+        plan = plan[:at] + coach.make_plan(
+            s.task, s.blocker, s.details, language=chosen, reference=reference,
+            done=plan[:at], too_easy=f"{s.step}\nMy answer: {what_they_said}")
+        s.details += f"Me, about the step \"{s.plan[at]}\": {what_they_said}\n"
+    start_timer(coach.check_in(s.task, s.blocker, plan[at], what_they_said, result,
+                               s.strictness, s.details, language=chosen,
+                               reference=reference, notes=s.notes, said=s.step))
+    s.plan, s.at = plan, at
+    s.pop("work", None)  # a file from the help stage is not needed any more
+    if result in ("did_it", "last", "partly"):
+        reason = "Good try." if result == "partly" else "Step done."
+        s.reward = give_points(store.STEP_POINTS, reason)
+
+
 def show_plan():
     """The list of steps, with ticks on the finished ones."""
     with st.popover("See your plan", type="tertiary", width="stretch"):
@@ -224,7 +262,10 @@ with st.container(key="panel"):
                                                      reference=s.get("reference", "")))
                         st.rerun()
                     s.counts = store.count_excuses()
-                    s.excuse = coach.find_repeat(s.blocker, list(s.counts)) or s.blocker
+                    if coach.is_struggling(s.blocker):
+                        s.excuse = None  # finding it hard is not an excuse, so don't count it
+                    else:
+                        s.excuse = coach.find_repeat(s.blocker, list(s.counts)) or s.blocker
                     s.details = ""  # the follow-up questions and their answers
                     s.asked = 1
                     coach_says(coach.ask_detail(s.task, s.blocker, strictness=s.strictness,
@@ -270,13 +311,18 @@ with st.container(key="panel"):
             st.html(f'<i class="fuse" style="animation-duration:{TIMER_SECONDS}s;'
                     f'animation-delay:-{gone:.1f}s"></i>')  # the line that burns down
             show_timer()
-            left, *between, right = st.columns(3 if s.get("notes") else 2)
+            left, *between, stuck, right = st.columns(4 if s.get("notes") else 3)
             with left:
                 show_plan()
             if between:
                 with between[0], st.popover("Notes on it", type="tertiary", width="stretch"):
                     for note in s.notes.splitlines():
                         st.html(f"<p>{escape(note)}</p>")
+            if stuck.button("I'm stuck", type="tertiary", width="stretch"):
+                with st.spinner("Thinking..."):
+                    coach_says(coach.ask_problem(s.task, s.step, language=chosen))
+                s.talk, s.stage = "", "help"
+                st.rerun()
             if right.button("I'm done early", type="tertiary", width="stretch"):
                 end_timer()
                 st.rerun()
@@ -299,35 +345,33 @@ with st.container(key="panel"):
                 with st.spinner("Finding your next step..."):
                     what_they_did, s.language = answer
                     work = s.pop("work", "")
-                    reference = s.get("reference", "")
-                    s.notes = coach.find_mistakes(s.task, s.step, work, reference,
-                                                  language=chosen) if work else ""
-                    plan, at = s.plan, s.at
                     if what_they_did == NOT_STARTED:  # the button is clear, so no need to judge
                         result = "not_done"
                     else:
-                        result = coach.judge_progress(plan[at], what_they_did, work, s.step)
-                    s.strictness = coach.new_strictness(s.strictness, result)
-                    if result == "did_it" and at + 1 < len(plan):
-                        at += 1
-                    elif result == "did_it" and work:
-                        result = "last"  # stay, so they can read the notes on their work
-                    elif result == "did_it":
-                        finish(True, store.STEP_POINTS + store.FINISH_POINTS)
-                    elif result == "too_easy":  # keep the finished steps, plan the rest again
-                        plan = plan[:at] + coach.make_plan(
-                            s.task, s.blocker, s.details, language=chosen,
-                            reference=reference, done=plan[:at],
-                            too_easy=f"{s.step}\nMy answer: {what_they_did}")
-                        s.details += f"Me, about the step \"{s.plan[at]}\": {what_they_did}\n"
-                    start_timer(coach.check_in(s.task, s.blocker, plan[at], what_they_did,
-                                               result, s.strictness, s.details,
-                                               language=chosen, reference=reference,
-                                               notes=s.notes, said=s.step))
-                    s.plan, s.at = plan, at
-                    if result in ("did_it", "last", "partly"):
-                        reason = "Good try." if result == "partly" else "Step done."
-                        s.reward = give_points(store.STEP_POINTS, reason)
+                        result = coach.judge_progress(s.plan[s.at], what_they_did, work, s.step)
+                    if result == "struggling":
+                        s.talk, s.work = "", work
+                        give_help(what_they_did)
+                    else:
+                        carry_on(result, what_they_did, work)
+                st.rerun()
+
+        elif s.stage == "help":  # no timer here, so there is no hurry
+            show_coach(note=f"Let's fix this first. Your step: {s.plan[s.at]}")
+            answer, result = get_answer(), None
+            fixed, stop = st.columns(2)
+            if s.talk and fixed.button("That fixed it", type="tertiary", width="stretch"):
+                answer, result = ("That fixed it.", s.language), "solved"
+            if stop.button("Stop for now", type="tertiary", width="stretch"):
+                finish(False)
+            if answer:
+                with st.spinner("Working on it..."):
+                    what_they_said, s.language = answer
+                    result = result or coach.judge_help(s.line, what_they_said)
+                    if result == "stuck":
+                        give_help(what_they_said)
+                    else:
+                        carry_on(result, what_they_said)
                 st.rerun()
 
     except Exception as error:

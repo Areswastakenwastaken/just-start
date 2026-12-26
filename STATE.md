@@ -33,6 +33,7 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `d794b4b` | 26 Dec, 19:34 | "I didn't start" gives a smaller step instead of ending the session. New "Stop for now" button. Removed "I got started": users tell the coach what they did instead | `app.py` |
 | `de38724` | 26 Dec, 19:34 | Two follow-up questions, then a plan of 5 to 10 steps at the user's level. "Too basic" makes the plan harder instead of counting as an excuse. Much faster replies. Fuel is now 5 a step and 35 for finishing | `coach.py`, `app.py`, `style.css`, `store.py`, `rocket.py` |
 | `7697c56` | 26 Dec, 19:34 | Two stops before the Space Station: Mount Everest (10 fuel, two steps) and the ionosphere (20). The Space Station moved from 10 to 30. The sky stays blue for longer | `rocket.py`, `trip.html` |
+| next | 26 Dec | Struggling is not an excuse: the coach solves the problem first, then returns to the same step. New "I'm stuck" button. Waits and retries when Sarvam is busy | `coach.py`, `app.py`, `store.py` |
 
 Things to know before going back:
 
@@ -97,7 +98,8 @@ An online restart can still wipe saved history.
 | Real Sarvam replies, speech and microphone | Worked in the old page design |
 | Real replies and microphone in the new design | **Not tested yet** |
 | Follow-up questions and plans with real Sarvam | Works in English and Hinglish, typed only |
-| Telling "too basic" from an excuse with real Prism | 17 of 18 replies right. Unsure about one question, which is harmless |
+| Telling struggling, excuses and "too basic" apart with real Prism | All 53 test replies right, in English, Hinglish and Hindi |
+| Solving a problem with real Sarvam | 11 of 11 answers looked right after the fix. An earlier version got a sum wrong, so check important facts |
 | Excuse matching with real Prism | Works on 12 examples |
 | Reading files and finding mistakes with real Sarvam | Works on a PDF and a photo-style page |
 | Real handwriting and Word files | **Not tested yet** |
@@ -113,6 +115,8 @@ For each one, note what happened, who found it and whether it is fixed.
   mode). Fixed: the coach now gets firmer and gives a smaller step.
 - **The steps were too basic, and saying so counted as an excuse** (26 Dec). Fixed: the coach
   asks how far you have got, plans at that level, and makes the plan harder if you say so.
+- **The coach treated struggling as an excuse** (26 Dec). Fixed: it helps solve the problem
+  first, then goes back to the same step. Struggles are never counted or teased.
 - **The coach kept talking about a lab report** (26 Dec). Not a bug: the app was still in
   practice mode. It reads `.env` only when it starts, so restart it after changing `.env`.
 
