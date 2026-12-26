@@ -44,7 +44,7 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `c9e02e7` | 26 Dec, 23:33 | Daily limit: after about 100 rupees of real use in a day, everyone gets practice mode until midnight. Practice mode now says so on the page | `budget.py` (new), `app.py`, `coach.py`, `voice.py`, `reader.py`, `style.css`, `.env.example`, `.gitignore` |
 | `4c10192` | 26 Dec, 23:40 | Online, a refresh no longer loses the fuel and the excuses. The visitor's id is kept in the browser's own storage instead of a cookie | `store.py`, `app.py` |
 | `8f928fc` | 26 Dec, 23:47 | On phones, the practice mode message moved to the bottom, away from the fuel number | `style.css`, `app.py` |
-| next | 27 Dec | "Show me": the coach looks at photos of graphs, drawings or rooms with Gemma 4 from Token Factory. "Coach in your own voice", with voice cloning from Content Studio | `eyes.py` (new), `voice.py`, `coach.py`, `app.py`, `budget.py` |
+| `61eae41` | 27 Dec, 00:35 | "Show me": the coach looks at photos of graphs, drawings or rooms with Gemma 4 from Token Factory. "Coach in your own voice", with voice cloning from Content Studio | `eyes.py` (new), `voice.py`, `coach.py`, `app.py`, `budget.py` |
 
 Things to know before going back:
 
