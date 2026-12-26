@@ -33,7 +33,7 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `d794b4b` | 26 Dec, 19:34 | "I didn't start" gives a smaller step instead of ending the session. New "Stop for now" button. Removed "I got started": users tell the coach what they did instead | `app.py` |
 | `de38724` | 26 Dec, 19:34 | Two follow-up questions, then a plan of 5 to 10 steps at the user's level. "Too basic" makes the plan harder instead of counting as an excuse. Much faster replies. Fuel is now 5 a step and 35 for finishing | `coach.py`, `app.py`, `style.css`, `store.py`, `rocket.py` |
 | `7697c56` | 26 Dec, 19:34 | Two stops before the Space Station: Mount Everest (10 fuel, two steps) and the ionosphere (20). The Space Station moved from 10 to 30. The sky stays blue for longer | `rocket.py`, `trip.html` |
-| next | 26 Dec | Struggling is not an excuse: the coach solves the problem first, then returns to the same step. New "I'm stuck" button. Waits and retries when Sarvam is busy | `coach.py`, `app.py`, `store.py` |
+| `5a1c4ee` | 26 Dec, 20:00 | Struggling is not an excuse: the coach solves the problem first, then returns to the same step. New "I'm stuck" button. Waits and retries when Sarvam is busy | `coach.py`, `app.py`, `store.py` |
 
 Things to know before going back:
 
