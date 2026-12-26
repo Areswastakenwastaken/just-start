@@ -101,6 +101,8 @@
   .st-key-coach { top: 38%; }  /* long lines need more room above the rocket */
   .st-key-panel { bottom: 112px; }  /* these three make room for Streamlit's badges */
   .st-key-language, .st-key-replay { bottom: 54px; }
+  .practice { top: auto; bottom: 12px; left: 16px; right: auto; margin: 0; max-width: 56vw;
+    font-size: .65rem; text-align: left; }  /* no room between the distance and the fuel */
 }
 /* The draft makes the panel tall, so the step moves up out of its way */
 .stApp:has(.st-key-panel [data-testid="stTextArea"]) .st-key-coach { top: 22%; }

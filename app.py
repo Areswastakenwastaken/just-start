@@ -337,7 +337,7 @@ if voice.MOCK:
     st.html('<p class="practice">Practice mode: the replies are ready-made.</p>')
 elif budget.used_up():
     st.html('<p class="practice">Practice mode until midnight: today\'s real replies are '
-            'used up, so these are ready-made.</p>')
+            'used up.</p>')
 
 # The coach's words go in the middle, and the controls in one small panel underneath.
 # The bar for hearing the line again sits in the bottom right corner.
