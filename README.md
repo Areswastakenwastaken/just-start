@@ -11,8 +11,6 @@ helps when you get stuck, and turns every finished step into rocket fuel.
 
 *Built with Sarvam AI for the Sarvam Year-End Hackathon, Stop Procrastinating track.*
 
-**[Try it live](https://unstuck-coach.streamlit.app)** (practice mode: the replies are ready-made and there is no voice)
-
 [What it does](#what-it-does) · [Why it's different](#why-its-different) · [Sarvam products](#built-with-sarvam) · [Run it](#run-it) · [How it works](#how-it-works)
 
 </div>

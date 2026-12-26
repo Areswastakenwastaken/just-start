@@ -10,8 +10,8 @@ What the app is and how it works: see `CLAUDE.md`. How to run it: see `README.md
 - All the planned features are built and on GitHub, including file uploads.
 - The current version is the last row of the version history below, which also shows how
   we got here and how to go back.
-- The app is live at https://unstuck-coach.streamlit.app in practice mode (`MOCK=1`), which is
-  free. It also runs locally at http://localhost:8501.
+- The app is live (the team has the link) with real replies and voice (`MOCK=0`), up
+  to about 100 rupees a day. It also runs locally at http://localhost:8501.
 - **After every push that changes a `.py` file, reboot the live app** (share.streamlit.io, the
   app's menu, Reboot). Otherwise it can mix new and old files, and every answer fails.
 
@@ -130,7 +130,7 @@ almost nothing.
 | Fresh install on Windows, practice mode | Works |
 | Setup on a Mac | Not tested yet |
 | Daily limit | Works with a pretend Sarvam. The count matched a separate meter on a small real test. Not tested on the live site yet |
-| Live link | Opens without signing in. In practice mode a whole session works, a refresh keeps the fuel, and the language menu and phone size are fine. Real replies, voice and microphone are not tested there yet |
+| Live link | Opens without signing in. In practice mode a whole session works, a refresh keeps the fuel, and the language menu and phone size are fine. With real replies, the first question and its voice work. The microphone and a whole real session are not tested there yet |
 
 ## Problems found in testing
 
@@ -221,7 +221,7 @@ Dictate is done. The others are not started. Testing the current version comes f
 1. Everyone tests with real replies and reports problems. Handwriting and the
    microphone matter most, because nobody has tried them in this version.
 2. Fix the important problems first.
-3. Go live, when the team is ready.
+3. Test the live site by voice, on a laptop and a phone.
 4. Prepare the demo, and check Discord for the final submission details.
 5. Commit something every day: the leaderboard counts daily commits.
 
