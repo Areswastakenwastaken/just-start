@@ -1,9 +1,11 @@
 """PERSON 3: the web page and timer. Run with: streamlit run app.py"""
+import io
 import os
 import random
 import time
 from html import escape
 from pathlib import Path
+from types import SimpleNamespace
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -16,6 +18,7 @@ import eyes
 import reader
 import rocket
 import store
+import talk
 import voice
 
 TIMER_SECONDS = int(os.getenv("TIMER_SECONDS", "300"))
@@ -23,7 +26,7 @@ SAME_AS_ME = "Same as me"
 NOT_STARTED = "I didn't start"
 
 st.set_page_config(page_title="Unstuck", page_icon="⏱️")
-st.html(Path(__file__).with_name("style.css"))  # makes the rocket trip fill the window
+st.html(Path(__file__).with_name("style.css"))  # makes the sky fill the window
 
 if not voice.MOCK and not os.getenv("SARVAM_API_KEY"):
     st.error("No API key found. Copy .env.example to .env and add your key.")
@@ -45,12 +48,12 @@ if "visitor" not in s:
         st.stop()  # the browser answers in a moment, and then the page runs again
     s.visitor = visitor
 
-# Today's points are the rocket's fuel. The app's name shows on the first page only.
+# Today's points make the star grow old. The app's name shows on the first page only.
 rocket.draw(store.points_today(), show_title=s.stage == "task")
 
 # Rewards are saved in "reward" first, because the page reloads after each answer
 if "reward" in s:
-    st.toast(s.pop("reward"), icon="🚀")
+    st.toast(s.pop("reward"), icon=":material/check:")
 
 # The menu shows on every stage, so the language can be changed at any time
 with st.container(key="language"):
@@ -60,10 +63,11 @@ chosen = None if s.coach_language == SAME_AS_ME else s.coach_language
 
 def get_answer():
     """Let the user speak, type or add a file. Returns (text, language), or None if waiting."""
-    hint = ("Type, talk or show a photo" if s.stage == "check_in" else "Type, talk or add a file")
-    sent = st.chat_input(hint, key=f"answer_{s.stage}",
-                         accept_audio=True, accept_file=True,
-                         file_type=reader.FILE_TYPES, max_upload_size=reader.MAX_MB)
+    hint = "Or type, or show a photo" if s.stage == "check_in" else "Or type, or add a file"
+    typed = st.chat_input(hint, key=f"answer_{s.stage}", accept_file=True,
+                          file_type=reader.FILE_TYPES, max_upload_size=reader.MAX_MB)
+    talked = spoken()  # always ask for both, or the star's button would vanish for a moment
+    sent = typed or talked
     if sent:
         # Keep the answer until the coach has replied. If they click something while it is
         # thinking, the page starts again and would forget what they said.
@@ -71,6 +75,13 @@ def get_answer():
     if s.get("pending") and s.pending[0] == s.stage:
         return s.pending[1:]
     return None
+
+
+def spoken():
+    """What they said to the star, in the same shape as a typed answer. None if nothing."""
+    with star:
+        recording = talk.listen_to_star()
+    return recording and SimpleNamespace(text="", audio=io.BytesIO(recording), files=[])
 
 
 def read_answer(sent):
@@ -191,14 +202,17 @@ def switch_language():
         st.warning(f"I couldn't repeat that in {chosen}, but my next reply will be.")
 
 
-def show_line(text, note=""):
+def show_line(text, note="", always=True):
     """Put a line in the middle of the screen. The words float in one after another.
+    trip.html hides them while the coach can be heard, unless they must always show.
     A very long answer gets a box that scrolls, so it takes no more room than a short one."""
     first, *rest = [part for part in text.splitlines() if part.strip()]
     words = " ".join(f'<span style="animation-delay:{i * 0.07:.2f}s">{escape(word)}</span>'
                      for i, word in enumerate(first.split()))
     more = "".join(f'<p class="more">{escape(part)}</p>' for part in rest)
     size = "long" if len(text) > 150 else "short"
+    if always or len(text) > 450:
+        size += " always"
     if len(text) > 450:
         size += " scroll"
         note = f"{note} · Scroll to read it all" if note else "Scroll to read it all"
@@ -207,7 +221,7 @@ def show_line(text, note=""):
 
 
 def show_coach(note=""):
-    show_line(s.line, note)
+    show_line(s.line, note, always=not s.audio or s.stage == "care")
     if s.audio:
         replay.audio(s.audio, format="audio/wav", autoplay=True)
 
@@ -235,13 +249,10 @@ def end_timer():
 
 def give_points(points, reason):
     """Save the points and return the message to show after the page reloads."""
-    old_place = rocket.last_place(store.points_today())
+    before = rocket.stage(store.points_today())
     store.add_points(s.position, points)
-    new_place = rocket.last_place(store.points_today())
-    message = f"+{points} fuel! {reason}"
-    if new_place > old_place:
-        message += f" You reached {rocket.PLACES[new_place][0]}!"
-    return message
+    after = rocket.stage(store.points_today())
+    return reason if after == before else f"{reason} Your star is now {after}!"
 
 
 def give_help(problem):
@@ -415,6 +426,7 @@ elif budget.used_up():
 # The coach's words go in the middle, and the controls in one small panel underneath.
 # The bar for hearing the line again sits in the bottom right corner.
 middle = st.container(key="coach")
+star = st.container(key="star_button")
 replay = st.container(key="replay")
 with st.container(key="panel"):
     try:
@@ -526,6 +538,13 @@ with st.container(key="panel"):
 
         elif s.stage == "timer":
             show_coach(note=f"Step {s.at + 1} of {len(s.plan)}")
+            sent = spoken()
+            answer = sent and read_answer(sent)
+            if answer:  # they talked during the step, so treat it as an early check-in
+                end_timer()
+                s.line, s.audio = s.step, None  # no need to ask how it went
+                s.pending = ("check_in", *answer[1:])
+                st.rerun()
             gone = TIMER_SECONDS - (s.ends_at - time.time())
             st.html(f'<i class="fuse" style="animation-duration:{TIMER_SECONDS}s;'
                     f'animation-delay:-{gone:.1f}s"></i>')  # the line that burns down
@@ -637,7 +656,7 @@ with st.container(key="panel"):
                         carry_on(result, what_they_said)
                 next_page()
 
-        elif s.stage == "care":  # no timer, no task and no fuel here
+        elif s.stage == "care":  # no timer, no task and no points here
             show_coach(note=coach.CARE_NOTE)
             if st.button("Back to the start", type="tertiary", width="stretch"):
                 forget_task()

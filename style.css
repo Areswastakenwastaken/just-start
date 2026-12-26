@@ -1,4 +1,4 @@
-/* The rocket trip fills the window. The coach's panel and language menu float on top. */
+/* The star and the sky fill the window. The coach's panel and language menu float on top. */
 
 [data-testid="stHeader"] { display: none; }
 
@@ -7,81 +7,82 @@
   width: 100vw !important; height: 100vh !important; border: 0;
 }
 
-/* The coach's words, in the middle of the screen */
+/* The coach's words, just above the controls. trip.html says where the controls begin */
 .st-key-coach {
-  position: fixed; z-index: 2; top: 42%; left: 50%; transform: translate(-50%, -50%);
-  width: min(max(800px, 56vw), 100vw) !important; padding: 40px 24px; gap: 10px;
+  position: fixed; z-index: 2; bottom: calc(100vh - var(--panel-top, 70vh) + 6px); left: 50%; transform: translateX(-50%);
+  width: min(max(800px, 56vw), 100vw) !important; padding: 0 24px; gap: 8px;
   pointer-events: none;
-  background: radial-gradient(closest-side, rgba(5, 8, 24, .72), rgba(5, 8, 24, .45) 55%, transparent);
 }
-.line, .note { margin: 0; text-align: center; text-wrap: balance; text-shadow: 0 2px 0 #050818, 0 0 18px #050818; }
-.line { line-height: 1.45; font-weight: 600; transition: opacity .5s .6s, transform .5s .6s; }
+.line, .note { margin: 0; text-align: center; text-wrap: balance; text-shadow: 0 0 14px #04050a, 0 0 4px #04050a; }
+.line { line-height: 1.5; font-weight: 300; letter-spacing: .01em; transition: opacity .5s .6s, transform .5s .6s; }
 .line.short { font-size: clamp(1.2rem, 2.3vw, 2.5rem); }
 .line.long { font-size: clamp(1rem, 1.6vw, 1.7rem); }
-.line p { margin: 0; }
-.line .more { margin-top: .7em; font-weight: 400; animation: float-in .7s .6s both; }
+.line p { margin: 0; font-weight: inherit; }
+.line .more { margin-top: .7em; animation: float-in .7s .6s both; }
 /* A long answer scrolls inside a box as tall as a normal reply. The edge fades to show there is more */
 .line.scroll { max-height: 7.1em; padding: 0 14px 1.4em 0; overflow-y: auto; overscroll-behavior: contain;
   pointer-events: auto; text-align: left; text-wrap: pretty; outline: none;
-  scrollbar-width: thin; scrollbar-color: #58e6ff #18224a88;
+  scrollbar-width: thin; scrollbar-color: #7d8b96 transparent;
   mask-image: linear-gradient(#000 calc(100% - 1.6em), transparent); }
-.line span { display: inline-block; animation: float-in .7s cubic-bezier(.2, .9, .3, 1.2) both; }
-.note { font-size: .8rem; color: #a9b8e6; animation: float-in .7s both; margin-bottom: 10px;
+.line span { display: inline-block; animation: float-in .7s ease-out both; }
+.note { font-size: .8rem; color: #93a1ac; animation: float-in .7s both; margin-bottom: 10px;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .note:empty { display: none; }
 /* The old words drift away while the coach is thinking */
 .stApp:has([data-testid="stSpinner"]) :is(.line, .note) { opacity: 0; transform: translateY(-30px); transition-delay: 0s; }
-[data-testid="stSpinner"] { position: absolute; opacity: 0; }  /* trip.html draws "thinking" instead */
+[data-testid="stSpinner"] { position: absolute; opacity: 0; }  /* the star in trip.html shows "thinking" instead */
+
+/* While the coach can be heard, only the star shows. Screen readers can still read the words */
+.orb-only :is(.line, .note) { opacity: 0; pointer-events: none; transition: opacity .4s; }
+.st-key-star_button { position: absolute; }  /* its button and hint place themselves, see talk.py */
+#words-button { position: fixed; z-index: 4; top: 12px; left: 0; right: 0; margin: 0 auto; width: fit-content; padding: 6px 12px;
+  border: 0; background: none; color: #93a1ac; font: 400 .78rem "Source Sans", sans-serif; letter-spacing: .06em; cursor: pointer; }
+#words-button:is(:hover, :focus-visible) { color: #fff; outline: none; text-decoration: underline; text-underline-offset: 4px; }
+#words-button[hidden] { display: none; }
+@media (min-width: 621px) { body:has(#words-button:not([hidden])) .practice { top: 38px; } }
 
 @keyframes float-in { from { opacity: 0; transform: translateY(18px); filter: blur(4px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes burn { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
-/* The panel with the controls, with the same stepped corners as the numbers in the scene */
+/* The controls, straight on the dark sky. The answer box is a thin outline */
+.st-key-panel [data-testid="stChatInput"] > div { background: #090c14cc; border: 1px solid #2d3546; transition: border-color .3s; }
+.st-key-panel [data-testid="stChatInput"] > div:focus-within { border-color: #8fa1ae; }
 .st-key-panel {
   position: fixed; z-index: 2; bottom: 32px; left: 0; right: 0; margin: 0 auto;
   width: min(560px, calc(100vw - 32px)) !important;
   padding: 14px 16px; gap: 8px;
-  background: #0c1330;
-  clip-path: polygon(0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0,
-    calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px,
-    100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px),
-    calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%,
-    8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px));
 }
 .st-key-panel :is([data-testid="stChatInput"], [data-testid="stMetric"], .stButton) { animation: rise .5s ease-out both; }
 
-/* The timer, and the line along the top that burns down with it */
+/* The timer. The thin circle around the star shows it too: trip.html reads it from the hidden .fuse */
 .st-key-panel [data-testid="stMetric"] { text-align: center; }
-.st-key-panel [data-testid="stMetricValue"] {
-  font-size: 2.6rem; line-height: 1.1; color: #58e6ff; text-shadow: 0 0 14px #58e6ff88;
-}
-.st-key-panel [data-testid="stElementContainer"]:has(.fuse) { position: absolute; top: 0; left: 0; width: 100% !important; }
-.fuse { position: absolute; top: 0; left: 0; right: 0; height: 4px; transform-origin: left;
-  background: linear-gradient(90deg, #58e6ff, #ff5f8a); animation: burn linear both; }
+.st-key-panel [data-testid="stMetricValue"] { font-size: 2.4rem; line-height: 1.1; font-weight: 200; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+.st-key-panel [data-testid="stElementContainer"]:has(.fuse) { position: absolute; }
+.fuse { position: absolute; opacity: 0; animation: burn linear both; }
 
 /* Buttons are plain words */
-.st-key-panel :is(.stButton, .stPopover) button { min-height: 1.9rem; padding: 0; transition: color .25s, transform .25s; }
-.st-key-panel :is(.stButton, .stPopover) button:hover { transform: translateY(-2px); }
-.st-key-panel :is(.stButton, .stPopover) button p { font-size: .82rem; }
+.st-key-panel :is(.stButton, .stPopover) button { min-height: 1.9rem; padding: 0; color: #a9b6c0; transition: color .25s; }
+.st-key-panel :is(.stButton, .stPopover) button:hover { color: #fff; }
+.st-key-panel :is(.stButton, .stPopover) button p { font-size: .86rem; letter-spacing: .02em; }
 .st-key-panel [data-testid="stHorizontalBlock"] { gap: 6px; }
 
 /* The list of steps, and the notes. Long lines line up after the tick or number */
 .plan p { margin: 0 0 .55rem; padding-left: 1.3em; text-indent: -1.3em; font-size: .85rem; line-height: 1.35; }
 
 /* Saying a draft out loud: the recorder, the text and the Copy button */
-.st-key-panel [data-testid="stAudioInput"] > div { border-radius: 0; background: #16204a; }
+.st-key-panel [data-testid="stAudioInput"] > div { background: #111520; }
 .st-key-panel textarea { font-size: .9rem; line-height: 1.45; }
 .copy { width: 100%; min-height: 1.9rem; padding: 0; border: 0; background: none; color: inherit;
-  font: inherit; font-size: .82rem; cursor: pointer; transition: color .25s; }
-.copy:hover { color: #58e6ff; }
+  font: inherit; font-size: .86rem; cursor: pointer; transition: color .25s; }
+.copy:hover { color: #fff; }
 
 /* Good news appears at the top, in the middle */
 [data-testid="stToastContainer"] { left: 0 !important; right: 0 !important; top: 16px !important; margin: 0 auto; align-items: center; }
 
 /* A quiet line at the top when the replies are ready-made */
 .practice { position: fixed; z-index: 3; top: 14px; left: 0; right: 0; margin: 0 auto; width: fit-content;
-  max-width: 50vw; text-align: center; font-size: .75rem; line-height: 1.35; color: #ffd45e; text-shadow: 0 1px 0 #050818, 0 0 10px #050818; }
+  max-width: 50vw; text-align: center; font-size: .75rem; line-height: 1.35; color: #c9b98f; }
 
 /* The language menu sits quietly in the corner */
 .st-key-language {
@@ -105,12 +106,9 @@
 }
 
 @media (max-width: 620px) {  /* phones */
-  .st-key-coach { top: 38%; }  /* long lines need more room above the rocket */
   .line.scroll { max-height: 13em; }  /* fewer words fit on each line, so normal replies are taller */
   .st-key-panel { bottom: 112px; }  /* these three make room for Streamlit's badges */
   .st-key-language, .st-key-replay { bottom: 54px; }
   .practice { top: auto; bottom: 12px; left: 16px; right: auto; margin: 0; max-width: 56vw;
-    font-size: .65rem; text-align: left; }  /* no room between the distance and the fuel */
+    font-size: .65rem; text-align: left; }  /* the top belongs to the "Show words" button */
 }
-/* The draft makes the panel tall, so the step moves up out of its way */
-.stApp:has(.st-key-panel [data-testid="stTextArea"]) .st-key-coach { top: 22%; }

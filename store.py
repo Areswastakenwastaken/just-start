@@ -112,7 +112,7 @@ def add_points(position, points):
 
 
 def points_today():
-    """Only today's points count, so the rocket is back on Earth each morning."""
+    """Only today's points count, so there is a new star each morning."""
     today = now().date().isoformat()
     return sum(reward["points"]
                for session in load_history()
