@@ -30,6 +30,10 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
 9. Points are rocket fuel: 10 for each step done, 50 for finishing the whole task. The
    rocket flies from Earth to the edge of the universe and resets every day. Two
    typical tasks reach Mars; the edge takes 1,600 fuel, over 20 tasks. (built)
+10. The answer box takes a file. Before the timer it is reference material, such as an
+   assignment sheet. At the check-in it is the user's work: the coach judges the step by
+   the file, mentions the main mistake aloud and lists up to three notes. It gives hints
+   and never does the work. File contents are not saved in the history. (built)
 
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
@@ -37,6 +41,8 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
 - `voice.py`: speech in and out
 - `coach.py`: prompts and coach replies
+- `reader.py`: turns an uploaded file into text. Text files are free to open; Sarvam
+  reads PDFs, Word files and photos
 - `app.py`: Streamlit page, timer and stages (task -> blocker -> timer
   -> check_in, which loops back to timer)
 - `store.py`: history in JSON files, points. Online, a cookie gives each visitor their
@@ -64,12 +70,17 @@ and say so if another file has to change.
   Prism also judges the check-in answer and spots changes of subject.
 - Translate: `client.text.translate`, model `mayura:v1`, max 1,000 characters. Here
   the parameter IS `target_language_code`.
+- Document AI: `client.doc_ai.parse` starts a job, then poll `get_status` and fetch
+  `get_results`. Reads print and handwriting, at most 20 pages, about 0.50 rupees a page.
+  Sarvam keeps the files for 8 days.
 - Docs: https://docs.sarvam.ai/llms.txt
 
 ## Status
 
 - Full flow tested with typed input and canned replies (`MOCK=1`).
 - Tested with real Sarvam replies and speech. The microphone works.
+- File reading and mistake checking tested with real Sarvam on one PDF and one photo-style
+  page. Real handwriting and Word files are not tested yet.
 - Excuse matching tested with real Prism on 12 English, Hindi and Hinglish examples.
 
 ## Working rules

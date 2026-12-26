@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 load_dotenv()  # must come before the imports below, which read settings
 
 import coach
+import reader
 import rocket
 import store
 import voice
@@ -50,19 +51,43 @@ chosen = None if s.coach_language == SAME_AS_ME else s.coach_language
 
 
 def get_answer():
-    """Let the user speak or type. Returns (text, language), or None if waiting."""
-    sent = st.chat_input("Type or tap the mic", key=f"answer_{s.stage}",
-                         accept_audio=True)
+    """Let the user speak, type or add a file. Returns (text, language), or None if waiting."""
+    sent = st.chat_input("Type, talk or add a file", key=f"answer_{s.stage}",
+                         accept_audio=True, accept_file=True,
+                         file_type=reader.FILE_TYPES, max_upload_size=reader.MAX_MB)
     if sent is None:
         return None
-    if sent.text.strip():
-        return sent.text.strip(), s.get("language", "en-IN")
-    if sent.audio:
+    text, language = sent.text.strip(), s.get("language", "en-IN")
+    if not text and sent.audio:
         text, language = voice.listen(sent.audio.getvalue())
-        if text:
-            return text, language
-        st.warning("I didn't catch that. Please record it again.")
-    return None
+        if not text:
+            st.warning("I didn't catch that. Please record it again.")
+            return None
+    if sent.files and not save_file(sent.files[0]):
+        return None
+    if not text and sent.files:  # they sent a file without saying anything
+        if s.stage == "blocker":
+            st.info("Got your file. Now tell me what's stopping you.")
+            return None
+        text = ("Here is my work." if s.stage == "check_in"
+                else f"The task in my file, {sent.files[0].name}")
+    return (text, language) if text else None
+
+
+def save_file(file):
+    """At the check-in a file is their work. Before that it is something to refer to."""
+    try:
+        with st.spinner("Reading your file..."):
+            text = reader.read_file(file.name, file.getvalue())
+    except reader.CannotRead as problem:
+        st.warning(str(problem))
+        return False
+    if s.stage == "check_in":
+        s.work = text
+    else:
+        s.reference = text
+        s.reference_name = file.name
+    return True
 
 
 def coach_says(text):
@@ -167,24 +192,27 @@ with st.container(key="panel"):
             if answer:
                 with st.spinner("Thinking..."):
                     s.task, s.language = answer
-                    coach_says(coach.ask_blocker(s.task, language=chosen))
+                    coach_says(coach.ask_blocker(s.task, language=chosen,
+                                                 reference=s.get("reference", "")))
                 s.stage = "blocker"
                 st.rerun()
 
         elif s.stage == "blocker":
-            show_coach()
             answer = get_answer()
+            show_coach(note=f"Using {s.reference_name}" if "reference" in s else "")
             if answer:
                 with st.spinner("Finding your first step..."):
                     s.blocker, s.language = answer
                     if coach.is_diverting(s.line, s.blocker):
                         s.strictness = coach.new_strictness(s.strictness, "not_done")
-                        coach_says(coach.ask_blocker(s.task, s.strictness, chosen))
+                        coach_says(coach.ask_blocker(s.task, s.strictness, language=chosen,
+                                                     reference=s.get("reference", "")))
                         st.rerun()
                     counts = store.count_excuses()
                     excuse = coach.find_repeat(s.blocker, list(counts)) or s.blocker
                     step = coach.first_step(s.task, s.blocker, counts[excuse] + 1,
-                                            s.strictness, chosen)
+                                            s.strictness, language=chosen,
+                                            reference=s.get("reference", ""))
                     s.position = store.save_session(s.task, s.blocker, excuse, step)
                     start_timer(step)
                 st.rerun()
@@ -195,6 +223,10 @@ with st.container(key="panel"):
             st.html(f'<i class="fuse" style="animation-duration:{TIMER_SECONDS}s;'
                     f'animation-delay:-{gone:.1f}s"></i>')  # the line that burns down
             show_timer()
+            if s.get("notes"):
+                with st.popover("Notes on your work", type="tertiary", width="stretch"):
+                    for note in s.notes.splitlines():
+                        st.html(f"<p>{escape(note)}</p>")
             if st.button("I'm done early", type="tertiary", width="stretch"):
                 end_timer()
                 st.rerun()
@@ -209,10 +241,15 @@ with st.container(key="panel"):
             if answer:
                 with st.spinner("Finding your next step..."):
                     what_they_did, s.language = answer
-                    result = coach.judge_progress(s.step, what_they_did)
+                    work = s.pop("work", "")
+                    reference = s.get("reference", "")
+                    s.notes = coach.find_mistakes(s.task, s.step, work, reference,
+                                                  language=chosen) if work else ""
+                    result = coach.judge_progress(s.step, what_they_did, work)
                     s.strictness = coach.new_strictness(s.strictness, result)
                     start_timer(coach.check_in(s.task, s.blocker, s.step, what_they_did,
-                                               s.strictness, chosen))
+                                               s.strictness, language=chosen,
+                                               reference=reference, notes=s.notes))
                     if result == "did_it":
                         s.reward = give_points(store.STEP_POINTS, "Step done.")
                 st.rerun()

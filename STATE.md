@@ -7,9 +7,18 @@ What the app is and how it works: see `CLAUDE.md`. How to run it: see `README.md
 
 - All the planned features are built, and the app runs locally at http://localhost:8501.
 - Going live with a public link is **on hold**.
-- The newest change gives each visitor a separate history (see below).
+- The newest change lets people upload files (see below).
 
-## Newest change: separate history for each visitor
+## Newest change: file uploads
+
+The answer box has a + button. A file sent before the timer is reference material. A file
+sent at the check-in is the user's work, which the coach checks for mistakes.
+
+- Files: `reader.py` (new), `coach.py`, `app.py`
+- Tested in practice mode, in a browser, and with real Sarvam on two made-up pages.
+- Checking a file takes about 30 seconds, and longer in Hindi.
+
+## Before that: separate history for each visitor
 
 Online, each visitor gets their own fuel and excuses, recognised by a cookie. On your own
 computer nothing changes. Fuel now resets at midnight Indian time.
@@ -37,6 +46,8 @@ An online restart can still wipe saved history.
 | Real Sarvam replies, speech and microphone | Worked in the old page design |
 | Real replies and microphone in the new design | **Not tested yet** |
 | Excuse matching with real Prism | Works on 12 examples |
+| Reading files and finding mistakes with real Sarvam | Works on a PDF and a photo-style page |
+| Real handwriting and Word files | **Not tested yet** |
 | Live link | Not tested yet |
 
 ## Decisions
@@ -47,10 +58,23 @@ An online restart can still wipe saved history.
 - The rocket art is original. It was inspired by krillion.io, with nothing copied.
 - The edge of the universe is meant to be very hard to reach: over 20 tasks in one day.
 
+## Ideas for later: more Sarvam products
+
+Not started. Testing the current version comes first.
+
+- Already used: Sarvam 105B and Prism (both through Token Factory), Saaras, Bulbul, Mayura
+  and Document AI.
+- **Dictate**, "Say your first draft": talk for up to 30 seconds and get clean text to copy.
+  Small job, best fit. 0.50 rupees a minute.
+- **Content Studio**: dub the demo video into Hindi or Tamil. No code. It could also clone a
+  teammate's voice for the coach, with their permission.
+- **Voice Agents**, a "Talk it through" button: a live conversation. Big job, about 3.50
+  rupees a minute, and it would not know the user's excuses or fuel without extra work.
+- **Cowork** does not fit inside the app. Ask on Discord whether using it to plan counts.
+
 ## Next steps
 
-1. Try one full task with real replies: set `MOCK=0` and `TIMER_SECONDS=300` in `.env`,
-   then restart the app.
+1. The whole team tests the current version with real replies. See `TESTING.md`.
 2. Go live, when the team is ready.
 3. Prepare the demo, and check Discord for the final submission details.
 4. Commit something every day: the leaderboard counts daily commits.
