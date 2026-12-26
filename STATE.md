@@ -45,8 +45,8 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `4c10192` | 26 Dec, 23:40 | Online, a refresh no longer loses the fuel and the excuses. The visitor's id is kept in the browser's own storage instead of a cookie | `store.py`, `app.py` |
 | `8f928fc` | 26 Dec, 23:47 | On phones, the practice mode message moved to the bottom, away from the fuel number | `style.css`, `app.py` |
 | `61eae41` | 27 Dec, 00:35 | "Show me": the coach looks at photos of graphs, drawings or rooms with Gemma 4 from Token Factory. "Coach in your own voice", with voice cloning from Content Studio | `eyes.py` (new), `voice.py`, `coach.py`, `app.py`, `budget.py` |
-| next | 27 Dec | Longer help when stuck, up to 150 words, in a box that scrolls. Only the main point is said aloud. The first question fits the task, and is skipped if the user already said why | `coach.py`, `app.py`, `style.css` |
-| next | 27 Dec | Fixes from the second stress test: safer sums, everyday chores, being ill at the start, finishing the whole task in one go, shorter waits when Sarvam is busy. Details under "Problems found in testing" | `coach.py`, `app.py`, `voice.py`, `eyes.py` |
+| `ad95ed3` | 27 Dec, 01:43 | Longer help when stuck, up to 150 words, in a box that scrolls. Only the main point is said aloud. The first question fits the task, and is skipped if the user already said why | `coach.py`, `app.py`, `style.css` |
+| `ad95ed3` | 27 Dec, 01:43 | Fixes from the second stress test: safer sums, everyday chores, being ill at the start, finishing the whole task in one go, shorter waits when Sarvam is busy. Details under "Problems found in testing" | `coach.py`, `app.py`, `voice.py`, `eyes.py` |
 
 Things to know before going back:
 
