@@ -16,9 +16,12 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
 1. The user says what they are avoiding, in any language mix. (built)
 2. The coach asks one question to find the blocker: too big, unclear, boring, or
    afraid of doing it badly. (built)
-3. It gives one tiny first step and starts a 5-minute timer. (built)
-4. When the timer ends, it asks aloud what got done, then gives the next step or
-   shrinks the last one. (built)
+3. It asks two follow-up questions about the task: how far the user has got, and what the
+   finished thing should be. Then it makes a plan of 5 to 10 steps at their level, gives
+   the first one and starts a 5-minute timer. (built)
+4. When the timer ends, it asks aloud what got done. A finished step leads to the next one
+   in the plan, a half-done step continues, and a skipped step gets smaller. "Too basic"
+   is not an excuse: the coach makes the rest of the plan harder. (built)
 5. It remembers excuses: "third time you've said you'll do it after dinner." It
    teases from the third time on. (built)
 6. Each step comes with a practical tip. (built)
@@ -27,7 +30,7 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    very upset resets it to 0. It must never insult or shame. (built)
 8. A menu sets the coach's language at any time: 11 languages, or "Same as me".
    Switching repeats the current line in the new language. (built)
-9. Points are rocket fuel: 10 for each step done, 50 for finishing the whole task. The
+9. Points are rocket fuel: 5 for each step done, 35 for finishing the whole task. The
    rocket flies from Earth to the edge of the universe and resets every day. Two
    typical tasks reach Mars; the edge takes 1,600 fuel, over 20 tasks. (built)
 10. The answer box takes a file. Before the timer it is reference material, such as an
@@ -43,8 +46,8 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `coach.py`: prompts and coach replies
 - `reader.py`: turns an uploaded file into text. Text files are free to open; Sarvam
   reads PDFs, Word files and photos
-- `app.py`: Streamlit page, timer and stages (task -> blocker -> timer
-  -> check_in, which loops back to timer)
+- `app.py`: Streamlit page, timer and stages (task -> blocker -> details
+  -> timer -> check_in, which loops back to timer)
 - `store.py`: history in JSON files, points. Online, a cookie gives each visitor their
   own file in `histories/`. On your own computer it is always `history.json`
 - `rocket.py`: the rocket trip: its list of places and the facts it passes
@@ -61,8 +64,10 @@ and say so if another file has to change.
 ## Sarvam SDK notes (checked against sarvamai 0.1.52)
 
 - Speech to text: `saaras:v4`, clips under 30 seconds.
-- Chat: `client.chat.completions_v2`, model `sarvam-105b`. Reasoning tokens count
-  towards `max_tokens`, so a low limit can return empty content.
+- Chat: `client.chat.completions_v2`, model `sarvam-105b`. Thinking is on unless
+  `reasoning_effort="none"` (`None` does not turn it off). Without it a reply takes about
+  half a second instead of 5 to 10. Only plans and checking work use it. Thinking tokens
+  count towards `max_tokens`, so a low limit can return empty content.
 - Text to speech: `bulbul:v3`. The parameter is `language_code`, NOT
   `target_language_code`. Max 2,500 characters, 11 languages.
 - Prism: `client.decisions.create`, model `sarvam-prism`. A `choice` question matches
@@ -81,6 +86,7 @@ and say so if another file has to change.
 - Tested with real Sarvam replies and speech. The microphone works.
 - File reading and mistake checking tested with real Sarvam on one PDF and one photo-style
   page. Real handwriting and Word files are not tested yet.
+- Follow-up questions, plans and "too basic" tested with real Sarvam in English and Hinglish.
 - Excuse matching tested with real Prism on 12 English, Hindi and Hinglish examples.
 
 ## Working rules

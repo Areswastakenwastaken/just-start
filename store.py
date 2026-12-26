@@ -11,8 +11,8 @@ import streamlit as st
 FILE = Path(__file__).with_name("history.json")  # used when running on your own computer
 INDIA = timezone(timedelta(hours=5, minutes=30))  # online servers use another time zone
 
-STEP_POINTS = 10     # for each small step done
-FINISH_POINTS = 50   # for finishing the whole task
+STEP_POINTS = 5     # for each small step done
+FINISH_POINTS = 35   # for finishing the whole task
 
 
 def find_visitor():

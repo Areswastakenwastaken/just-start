@@ -32,7 +32,7 @@ Testing it for the team? Follow `TESTING.md`.
 ## Sarvam products used
 
 - Saaras v4: speech to text
-- Sarvam 105B: finds the blocker, picks each step and runs the check-in
+- Sarvam 105B: asks about the task, makes a 5 to 10 step plan and runs the check-in
 - Sarvam Prism: spots repeated excuses, judges whether you did the step and notices
   when you change the subject, which makes the coach stricter
 - Bulbul v3: speaks the reply
