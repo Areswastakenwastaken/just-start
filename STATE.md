@@ -34,7 +34,7 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `de38724` | 26 Dec, 19:34 | Two follow-up questions, then a plan of 5 to 10 steps at the user's level. "Too basic" makes the plan harder instead of counting as an excuse. Much faster replies. Fuel is now 5 a step and 35 for finishing | `coach.py`, `app.py`, `style.css`, `store.py`, `rocket.py` |
 | `7697c56` | 26 Dec, 19:34 | Two stops before the Space Station: Mount Everest (10 fuel, two steps) and the ionosphere (20). The Space Station moved from 10 to 30. The sky stays blue for longer | `rocket.py`, `trip.html` |
 | `5a1c4ee` | 26 Dec, 20:00 | Struggling is not an excuse: the coach solves the problem first, then returns to the same step. New "I'm stuck" button. Waits and retries when Sarvam is busy | `coach.py`, `app.py`, `store.py` |
-| next | 26 Dec | Honest CV advice, more notes with the worst first, checks retry instead of failing, questions get answered first, newer copies of a file are checked by themselves. Separate checks for meaning and for grammar, and a numbered notes list | `coach.py`, `app.py`, `style.css` |
+| `0953a62` | 26 Dec, 22:24 | Honest CV advice, more notes with the worst first, checks retry instead of failing, questions get answered first, newer copies of a file are checked by themselves. Separate checks for meaning and for grammar, and a numbered notes list | `coach.py`, `app.py`, `style.css` |
 
 Things to know before going back:
 
