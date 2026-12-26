@@ -1,50 +1,137 @@
+<div align="center">
+
 # Unstuck
 
-A voice coach that talks you into starting the task you're avoiding.
-Built for the Sarvam Year-End Hackathon, Stop Procrastinating track.
+**A voice coach that gets you to start the task you keep avoiding.**
+
+Tell it what you're putting off. It finds out what's stopping you, makes a small plan,<br>
+helps when you get stuck, and turns every finished step into rocket fuel.
+
+<img src="docs/launch.webp" alt="The rocket lifts off past Mount Everest after a finished step" width="800">
+
+*Built with Sarvam AI for the Sarvam Year-End Hackathon, Stop Procrastinating track.*
+
+[What it does](#what-it-does) · [Why it's different](#why-its-different) · [Sarvam products](#built-with-sarvam) · [Run it](#run-it) · [How it works](#how-it-works)
+
+</div>
+
+## What it does
+
+1. **You say what you're avoiding**, out loud or typed, in any mix of languages.
+2. **It finds out why.** Too big? Unclear? Boring? Afraid of doing it badly?
+3. **It makes a plan of 5 to 10 steps** at your level, after two quick questions.
+4. **You do one step**, with a five-minute timer running. Don't feel like typing? Say your draft
+   out loud and get it back as tidy text.
+5. **It checks in.** Finished steps fuel your rocket, skipped ones get smaller, and if you're
+   stuck it helps you fix the problem first.
+
+| | |
+|---|---|
+| <img src="docs/plan.jpg" alt="A seven-step plan for an essay on honey bees"> **A plan that fits you.** Tell it a step is too basic and it makes the rest harder. | <img src="docs/stuck.jpg" alt="The coach helps with writing a first sentence"> **Help when you're stuck.** No timer and no scolding, just a way forward. |
+| <img src="docs/notes.jpg" alt="Five numbered notes on mistakes in an essay"> **A second pair of eyes.** Upload your work and it points out mistakes. It gives hints and doesn't do the work for you. | <img src="docs/tamil.jpg" alt="The coach asking its question in Tamil"> **Your language.** Switch between 11 languages at any moment, even in the middle of a step. |
+
+## Why it's different
+
+- **It can tell struggling from making excuses.** "I tried but I don't get it" gets patient
+  help. "I was watching reels" gets a firmer coach. It must be at least 80% sure before it
+  blames you.
+- **It remembers your excuses.** The third time you'll "do it after dinner", it will mention it.
+- **It starts kind and gets stricter**, but it never insults or shames anyone. If you're ill
+  or upset, it's gentle straight away.
+- **It's honest.** It won't tell you to put a skill on your CV that you don't have.
+- **Progress feels like something.** Two steps reach the top of Everest and about two whole
+  tasks reach Mars. The edge of the universe takes more than 20 tasks in one day.
+
+<div align="center"><img src="docs/space.jpg" alt="The rocket arriving at Saturn" width="640"></div>
+
+## Built with Sarvam
+
+| Product | What it does here | Where |
+|---|---|---|
+| **Saaras v4** | Turns speech into text, including mixed languages | `voice.py` |
+| **Sarvam 105B** | Asks questions, writes the plan, gives help and finds mistakes | `coach.py` |
+| **Prism** | Tells struggles from excuses, spots repeated excuses and judges each check-in | `coach.py` |
+| **Dictate** | Turns a draft said out loud into clean written text | `voice.py` |
+| **Bulbul v3** | Speaks every reply | `voice.py` |
+| **Document AI** | Reads uploaded PDFs, Word files and photos | `reader.py` |
+| **Mayura** | Repeats the current line when you change language | `voice.py` |
+
+Sarvam 105B and Prism run on Sarvam's **Token Factory**.
 
 ## Run it
 
-    python3 -m venv .venv
-    source .venv/bin/activate        # Windows: .venv\Scripts\activate
-    pip install -r requirements.txt
-    cp .env.example .env             # then paste your own API key into .env
-    streamlit run app.py
+You need Python 3.10 or newer and a key from the [Sarvam dashboard](https://dashboard.sarvam.ai).
 
-Set `MOCK=1` in `.env` to work on the page without using credits.
-Restart the app after you change `.env`.
+**Windows (PowerShell)**
 
-Testing it for the team? Follow `TESTING.md`.
+```powershell
+git clone https://github.com/Areswastakenwastaken/just-start.git
+cd just-start
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+notepad .env
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
 
-## Who owns what
+**Mac or Linux**
 
-| File | Job | Next task |
-|---|---|---|
-| `voice.py` | Speech in and out | Choose a voice, test mixed-language speech |
-| `coach.py` | What the coach says | Tune the prompts |
-| `reader.py` | Reads uploaded files | Test handwriting and Word files |
-| `app.py` | Page, timer and check-in | Polish the page |
-| `store.py` | Saved history, excuse counts and points | Keep history when the online app restarts |
-| `rocket.py` | Rocket trip powered by today's points | Add more facts |
-| `trip.html` | Draws the trip as pixel art | Add sound effects |
-| `style.css` | Full-window layout and the coach's panel | Polish the look |
+```bash
+git clone https://github.com/Areswastakenwastaken/just-start.git
+cd just-start
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env    # then open .env and paste in your key
+streamlit run app.py
+```
 
-## Sarvam products used
+**No key yet?** Set `MOCK=1` in `.env` to try every screen for free with ready-made replies.
+Restart the app whenever you change `.env`.
 
-- Saaras v4: speech to text
-- Sarvam 105B: asks about the task, makes a 5 to 10 step plan and runs the check-in
-- Sarvam Prism: spots repeated excuses, judges whether you did the step and notices
-  when you change the subject, which makes the coach stricter
-- Bulbul v3: speaks the reply
-- Document AI (Sarvam Vision): reads uploaded PDFs, Word files and photos
-- Mayura: repeats the current line when you switch the coach's language
+## How it works
 
-## Known limits
+```mermaid
+flowchart LR
+    A[Say the task] --> B[What's stopping you?]
+    B --> C[Two questions]
+    C --> D[Plan]
+    D --> E[Timer: one step]
+    E --> F[Check-in]
+    F -->|done| E
+    F -->|skipped: smaller step| E
+    F -->|too basic: harder plan| E
+    F -->|stuck| G[Fix it together]
+    E -->|I'm stuck| G
+    E -->|say it instead| I[Draft by voice]
+    I --> E
+    G -->|fixed: same step| E
+    F -->|plan finished| H[Fuel for the rocket]
+```
 
-- Points rely on people being honest about what they did.
-- Distances on the rocket trip are rough averages.
-- Recordings must be under 30 seconds.
-- Files can be up to 10 MB and 20 pages, and only about the first 8 pages of text are used.
-  The coach reads writing, not drawings or graphs, and it can miss mistakes.
-- Sarvam keeps uploaded PDFs, Word files and photos for 8 days, so don't upload private ones.
-- Each online visitor has their own history, but a hosted copy may lose it on restart.
+It's a small Python app made with [Streamlit](https://streamlit.io). The rocket trip is drawn
+with code, pixel by pixel: there are no image files or game engine behind it.
+
+| File | What's inside |
+|---|---|
+| `app.py` | The page, the timer and each stage above |
+| `coach.py` | What the coach says and how it judges answers |
+| `voice.py` | Speech in, speech out, dictation and translation |
+| `reader.py` | Turns uploaded files into text |
+| `store.py` | Saved history, excuse counts and fuel |
+| `rocket.py`, `trip.html` | The places on the trip, and the pixel art that draws it |
+| `style.css` | The look of the page |
+| `jobs.py` | A separate page that drafts a job application from your CV. You check it and send it yourself: `streamlit run jobs.py` |
+
+**Working on it with us?** [TESTING.md](TESTING.md) has the setup and things to try, and
+[STATE.md](STATE.md) has the version history, test results and what's next.
+
+## Good to know
+
+- **It can be wrong.** The coach can miss mistakes or give bad advice, so check anything important.
+- **Files:** up to 10 MB and 20 pages. It reads about the first 8 pages, and reads writing but
+  not drawings or graphs. Recordings can be up to 30 seconds.
+- **Privacy:** what you say and upload goes to Sarvam, which keeps uploaded PDFs, Word files and
+  photos for 8 days, so don't upload private ones. Your tasks and excuses are saved only where
+  the app runs, and file contents aren't saved there.
+- **Fuel runs on honesty**, and distances on the trip are rough averages.
