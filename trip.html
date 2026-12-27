@@ -8,13 +8,10 @@
   html, body { margin: 0; background: #04050a; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; animation: appear 1.4s ease-out; }
   @keyframes appear { from { opacity: 0; } }
-  #title { position: fixed; left: 0; right: 0; margin: 0; text-align: center; color: #e6ebee; opacity: 0; transition: opacity .8s;
-    font: 200 clamp(26px, 4vw, 40px)/1 "Segoe UI", "Helvetica Neue", system-ui, sans-serif; letter-spacing: .42em; text-indent: .42em; }
   /* Only for the rare browser that can't draw the light: a plain ring */
   #plain { position: fixed; transform: translate(-50%, -50%); border-radius: 50%; box-shadow: 0 0 60px 6px #cfe0ea, inset 0 0 0 2px #cfe0ea; }
 </style>
 <canvas id="view" role="img"></canvas>
-<p id="title" aria-hidden="true">UNSTUCK</p>
 
 <!-- This small program runs on the graphics card, once for every dot on the screen.
      It gets the numbers below from the script further down, and answers with a colour. -->
@@ -24,10 +21,11 @@ uniform vec2 screen, middle;             // in screen pixels, y goes down
 uniform float dots, clock, orb;          // picture dots for each pixel, seconds, the room for the star
 uniform float disc, shine, shown, life, glow, swell, sparkle, listen, think, spin, hole, timer;   // glow, swell and sparkle follow the voice. shine and shown fade the star out and the hole in
 uniform vec3 tint, pulse;                // colour, and a thin ring: how far, how wide, how bright
-uniform vec4 cloud;                      // the supernova: how big, how thick, how hot, and how far its middle has opened
+uniform vec3 bubble;                     // the supernova: how big, how bright, and how hot
 uniform float gravity;                   // how strongly the black hole bends space right now: the coach's voice
 uniform vec3 pull;                       // the black hole: how much it bends the sky, how many stars it has swallowed, how much of its ring is there
 uniform vec2 bloom;                      // the glow before it: how big, how bright
+#define PX (1. / dots)                   // the size of one dot, so edges stay thin and smooth on every screen
 const vec3 NIGHT = vec3(.010, .013, .026);
 
 // The same numbers in always give the same "random" number out
@@ -55,6 +53,15 @@ float corona(vec2 p, float r) {
   float rim = exp(-away * 24.) * (.25 + glow * glow * .75) + exp(-away * 7.) * (.1 + beam * .4) * glow;   // the burning edge
   return (.16 + beam * rays * 1.05) * exp(-away / reach) * glow + haze + rim * mix(.55, 1., life);
 }
+// The middle of the star: a soft, dark grey button. Its face is flat and its edge is round, with light from the top left
+vec3 button(vec2 p, float r) {
+  float round_ = clamp((r - .52) / .48, 0., 1.), lean = round_ * round_ * 1.4;                       // how far the surface leans outwards: not at all on the face
+  vec3 out_ = vec3(p / (r + .001) * sin(lean), cos(lean)), lamp = normalize(vec3(-.6, -.7, .5));
+  float lit = dot(out_, lamp), shine_ = pow(max(dot(out_, normalize(lamp + vec3(0, 0, 1))), 0.), 20.) * soft(.1, .55, round_);
+  float grey = .03 + .14 * max(lit, 0.) + .035 * dot(p, vec2(-.6, -.7)) + .15 * shine_ - .05 * round_ * soft(.35, -.5, lit);
+  vec3 paint = vec3(.95, .98, 1.06) * max(grey, .008);
+  return paint + tint * pow(r, 16.) * (.05 + .1 * glow) * shine;                                     // the light behind it just catches the edge
+}
 // The loudest moments light up one spot on the edge, with a thin streak through it
 float diamond(vec2 p, float cover) {
   p -= vec2(.6, -.8);
@@ -65,69 +72,61 @@ float diamond(vec2 p, float cover) {
 vec3 fade(vec3 paint, float keep) { return mix(vec3(dot(paint, vec3(.3, .5, .2))), paint, keep); }   // less colourful
 
 #ifdef FINALE
-// The supernova is a ball of 3D smoke. For each dot we walk through it in small steps, from front to back, and add up its light
-float lumps(vec3 p) {                    // random hills of three sizes
-  float a = noise(p); p = vec3(p.x * 1.6 - p.y * 1.2, p.x * 1.2 + p.y * 1.6, p.z * 2.) + 3.7;
-  float b = noise(p); p = vec3(p.y * 1.7 - p.z * 1.1, p.x * 2., p.y * 1.1 + p.z * 1.7) + 5.3;
-  return a * .54 + b * .29 + noise(p) * .17;
+// The supernova is a thin bubble of glowing threads that you can look through, so we draw its front and its back
+float crack(vec3 p) { return 1. - abs(noise(p) * 2. - 1.); }   // 1 where random hills cross their middle height, and less beside it
+float web(vec3 p) {                      // fine bright threads. The small ones branch off the bigger ones
+  p += .34 * (vec3(noise(p * 2.1 + 3.3), noise(p * 2.1 + 8.1), noise(p * 2.1 + 5.7)) - .5) + .1 * (vec3(noise(p * 7.3 + 1.3), noise(p * 7.3 + 4.1), noise(p * 7.3 + 9.7)) - .5);
+  float patches = soft(.34, .7, noise(p * 1.5 + 12.4)), a = crack(p * 2.5 + 1.7), b = crack(p * 5.3 + 6.2), c = crack(p * 11.7 + 2.9);
+  float near = pow(a, 7.), nearer = pow(b, 7.) * (.2 + near);                                         // how close it is to a bigger thread
+  return pow(a, 60.) * (.12 + 1.1 * patches) + pow(b, 34.) * (.06 + 1.2 * near + .5 * patches) + pow(c, 18.) * (.03 + 1.5 * nearer + .45 * near + .22 * patches);
 }
-vec4 supernova(vec2 p) {                 // gives its light, and how much of the sky it hides
-  vec2 q = p / cloud.x; float wide = length(q), hot = cloud.z, cool = 1. - hot, streaky = soft(0., .5, cloud.w), seen = 1.;
-  if (wide > 1.6) return vec4(0);
-  vec3 sum = vec3(0), move = vec3(.4, .7, clock * .03);
-  float depth = sqrt(2.56 - wide * wide), go = depth / 17.;
-  float at = -depth + go * .55 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))) + clock * 37.1);  // start each walk a little differently, or you would see layers
-  float gap = cloud.w * (.8 + .5 * noise(vec3(q / (wide + .01) * 2.6 + 4.4, 1.5)));                   // the opening in the middle, with an uneven edge
-  float open = mix(1., soft(gap * .3, gap * 1.35 + .03, wide), soft(0., .1, cloud.w)), rim = soft(gap * 2.1 + .02, gap * .9, wide) * streaky;
-  for (int i = 0; i < 34; i++) {
-    vec3 here = vec3(q, at); float r = length(here); at += go;
-    if (r > 1.6) continue;
-    if (seen < .03) break;
-    vec3 way = here / (r + .02), curl = here;
-    curl += .17 * cool * sin(here.yzx * 3.1 + move.zxy * 5. + 1.); curl += .09 * cool * sin(curl.zxy * 7.3 + move * 6. + 4.);   // stirs it, so it billows
-    vec3 grain = mix(curl * 1.9, way * 3.3 + curl * .5, .72 * streaky);                               // near the end it is pulled into streaks
-    float big = lumps(grain + move), small = lumps(grain * 2.7 + move * 1.7 + big * 1.4);
-    float edge = 1. + (big - .5) * mix(.45, 2., cool) + (small - .5) * mix(.16, .75, cool);
-    float thick = soft(0., mix(.4, .42, cool), edge - r) * mix(1., soft(.32, .6, small + .06), cool * .8) * open;
-    if (thick < .01) continue;
-    float deep = clamp((edge - r) * 1.5, 0., 1.);                                                     // 0 at the outside, 1 well inside
-    float lit = clamp(.5 + 3.2 * (small - lumps((grain - way * .1) * 2.7 + move * 1.7 + big * 1.4)), 0., 1.);   // the folds have a bright and a dark side
-    float ridge = 1. - abs(small * 2. - 1.); ridge *= ridge; ridge *= ridge * ridge;                    // thin bright threads
-    float heat = hot * (.7 + deep) + cool * (.12 + ridge * .34 + (small - .45) * 1.3 + .16 * (1. - deep) - .26 * soft(0., .45, cloud.w) - .3 * soft(.75, 1.35, r));   // it cools from the outside in
-    vec3 paint = mix(vec3(.02, .05, .42), vec3(.05, .27, 1.), soft(0., .3, heat));
-    paint = mix(paint, vec3(.25, .8, 1.), soft(.3, .62, heat)); paint = mix(paint, vec3(1.), soft(.62, 1.1, heat));
-    vec3 heart = mix(vec3(.40, .24, 1.), vec3(1., .22, .46), soft(.72, .12, r - .5 * (big - .5)));    // violet, and pink in the middle
-    heart = mix(heart, vec3(1., .85, 1.), ridge * .55);
-    paint = mix(paint, heart, soft(1.16, .62, r - .8 * (big - .5)) * soft(.15, .75, cool) * .92);
-    paint = mix(paint, vec3(.05, .13, .95), rim * .85);                                               // deep blue around the opening
-    float power = mix(3.4, .1 + 1.35 * lit * lit + .95 * ridge, cool);
-    float light = 1. - exp(-thick * go * mix(7., 5.2, cool));
-    sum += seen * light * paint * power * 1.45; seen *= 1. - light;
+float outline(vec2 way, float seed) {    // the edge is a little uneven, like a crumpled ball
+  return 1. + .15 * (noise(vec3(way * 1.5 + 5.3, seed)) - .5) + .1 * abs(noise(vec3(way * 3.1 + 9.4, seed + 3.)) - .5) + .035 * (noise(vec3(way * 9. + 2.6, seed + 7.)) - .5);
+}
+vec3 supernova(vec2 p) {
+  vec2 q = p / bubble.x, way = q / (length(q) + .001); float hot = bubble.z, line = PX / bubble.x;
+  float r = length(q) / outline(way, 1.4), inner = length(q) / outline(way, 4.8) / .955;             // two edges, one just inside the other
+  if (r > 2.) return vec3(0);
+  float side = soft(-.75, .95, dot(way, vec2(.9, .42))), uneven = .35 + 1.1 * noise(vec3(way * 4.3 + 3.8, clock * .04));   // brightest at the lower right
+  float light = 0., gold = side * .9;
+  if (r < 1.) {
+    float deep = sqrt(1. - r * r), turn = clock * .035 + .4, c = cos(turn), s = sin(turn);
+    vec3 front = vec3(q / (length(q) + .001) * r, deep), back = vec3(front.xy, -deep);
+    front.xz = vec2(front.x * c - front.z * s, front.x * s + front.z * c); back.xz = vec2(back.x * c - back.z * s, back.x * s + back.z * c);   // it turns slowly
+    light += (web(front) + web(back) * .6) * (.2 + 1.15 * side) * (1. + 1.6 * r * r * r);
+    light += (.018 + .05 * side) * (.4 + r * r) + .1 * pow(r, 9.) * side;                              // a trace of gas inside
   }
-  float mist = mix(cloud.y, soft(0., 1., cloud.y * 1.7 - .7 * lumps(vec3(q * 1.7, 4.2))), .5);                          // it comes and goes like mist
-  return vec4(fade(sum, .92) * (.75 + glow * .25), 1. - seen) * mist;
+  float edge = abs(r - 1.) / (.006 + line), second = abs(inner - 1.) / (.005 + line);
+  light += (exp(-edge * 1.1) * 1.5 + exp(-abs(r - 1.) * 30.) * .28) * (.1 + 1.25 * side * uneven);     // the thin bright edge, seen from the side
+  light += exp(-second * 1.1) * .75 * side * side * uneven;
+  light += exp(-max(r - 1., 0.) * 7.) * step(1., r) * side * .13 * (.4 + hot);                        // it glows a little into space
+  vec3 paint = mix(vec3(.84, .89, .95), vec3(1., .82, .47), gold * .85);                              // grey-white, with a little yellow on the bright side
+  return mix(paint, vec3(1., .97, .9), soft(.9, 2.4, light)) * light * (1. + hot * 1.1) * bubble.y * (.75 + glow * .3);
 }
-vec3 glare(vec2 p, float d) {            // a point of light that grows: white in the middle, then cyan, then blue
-  float r = d / bloom.x, line = exp(-abs(p.y) / (bloom.x * .05 + 1.)) * exp(-abs(p.x) / (bloom.x * 2.2)) + exp(-abs(p.x) / (bloom.x * .05 + 1.)) * exp(-abs(p.y) / (bloom.x * 1.5));
-  return bloom.y * (vec3(1) * exp(-r * r * 1.8) * 2.4 + vec3(.1, .6, 1.) * exp(-r * r * .35) * .75 + vec3(.05, .22, 1.) * exp(-r * .55) * .42 + vec3(.4, .75, 1.) * line * .22);
+
+vec3 glare(vec2 p, float d) {            // the exploding star itself: a white light with fine rays and a long streak
+  float r = d / bloom.x, angle = atan(p.y, p.x), rays = noise(vec3(cos(angle) * 9., sin(angle) * 9., clock * .15)) * .6 + noise(vec3(cos(angle) * 23., sin(angle) * 23., clock * .2)) * .4;
+  float streak = exp(-abs(p.y) / (bloom.x * .13 + 1.5)) * exp(-abs(p.x) / (orb * 1.1 + bloom.x * 3.)) * (.55 + .45 * noise(vec3(p.y / (bloom.x * .06 + 1.), 3.3, clock * .2)));
+  float light = exp(-r * r * 1.7) * 2.6 + exp(-r * 1.5) * .85 * (.55 + .8 * rays) + exp(-r * .5) * .16;
+  return bloom.y * (light * mix(vec3(1., .98, .95), vec3(.96, .9, .82), soft(.3, 3., r)) + vec3(1., .93, .82) * streak * .42);
 }
 
 // The black hole. Heavy things bend light, so from each dot we follow a light ray backwards past the hole, and note
 // where it goes through the flat ring of gas. Rays that pass over the top bend down and hit the ring's far side.
-void followLight(vec2 p, out vec3 above, out vec3 below) {   // where it meets the top of the ring, and its underside
+void followLight(vec2 p, out vec3 above, out vec3 below, out float early) {   // where it meets the top of the ring, and its underside
   float UP = .19 + gravity * .05;                  // we look from a little above the ring
-  above = below = vec3(0);
+  above = below = vec3(0); early = 0.;
   vec3 at = vec3(p.x, -p.y * cos(UP) + 14. * sin(UP), -p.y * sin(UP) - 14. * cos(UP)), way = vec3(0, -sin(UP), cos(UP));
   vec3 turn = cross(at, way); float force = 1.5 * dot(turn, turn) * (1. + gravity * .24);
-  for (int i = 0; i < 90; i++) {
+  for (int i = 0; i < 120; i++) {
     float d = length(at);
     if (d < 1. || (d > 13. && dot(at, way) > 0.)) break;                                             // it fell in, or it got away
-    float go = clamp((d - .8) * .14, .04, 1.3);
+    float go = clamp((d - .8) * .105, .03, 1.);
     way -= at * (force / (d * d * d * d * d)) * go;
     vec3 next = at + way * go;
     if (next.y * at.y < 0.) {
       vec3 hit = mix(at, next, at.y / (at.y - next.y));
-      if (next.y < at.y) { if (above == vec3(0)) above = hit; } else if (below == vec3(0)) below = hit;
+      if (next.y < at.y) { if (above == vec3(0)) { above = hit; early = step(dot(at, way), 0.); } } else if (below == vec3(0)) below = hit;
     }
     at = next;
   }
@@ -137,31 +136,35 @@ vec3 gas(vec3 hit) {                     // the ring's light. Each colour sits a
   if (r < 1.8 || r > 13.) return vec3(0);
   vec2 way = vec2(cos(angle), sin(angle)); vec3 light = vec3(0);
   float wave = .8 * (noise(vec3(way * 1.8 + 3., r * .5)) - .5);
-  for (int i = 0; i < 5; i++) {
-    float k = float(i) / 2. - 1., out_ = r * (1. - k * .06), f = out_ + wave;
+  for (int i = 0; i < 9; i++) {          // nine colours, from blue to red
+    float k = float(i) / 4. - 1., out_ = r * (1. - k * .06), f = out_ + wave;
     float wide = noise(vec3(f * 1.5, way * 1.3 + 4.)), fine = noise(vec3(f * 6., way * 1.1 + 9.));
     float v = soft(1.95, 2.3, out_) * exp(-(out_ - 2.4) * (.3 - swell * .09)) * soft(12., 6.5, out_) * (.03 + 5. * wide * wide * wide * (.4 + fine) + .45 * fine * fine * fine);
     v *= soft(1. - pull.z * 1.3, 1.3 - pull.z * 1.3, clamp((noise(vec3(f * 2.6, way * .75 + 7.3)) * .8 + .2 * fine - .2) * 1.7, 0., 1.));           // it fills up arc by arc, as the stars arrive
-    light += v * (i == 0 ? vec3(.1, .0, 1.) : i == 1 ? vec3(0, .45, .75) : i == 2 ? vec3(.05, .8, .05) : i == 3 ? vec3(.7, .5, 0) : vec3(.95, .05, 0));
+    vec3 part = (vec3(k, k, k) - vec3(.62, 0., -.62)) / .42;
+    light += v * exp(-part * part) * vec3(.37, .335, .37);
   }
   float towards = 1. + .5 * hit.x / r;                                                                // the side coming towards us is brighter
-  return light * .56 * towards * towards * towards;
+  return light * towards * towards * towards;
 }
 vec3 blackHole(vec2 p) {                 // p is 2.6 at the edge of the dark ball
   p = tilt(p, 1.);
   if (length(p) > 13.) return vec3(0);
-  vec3 above, below; followLight(p, above, below);
-  vec3 near = gas(above), sum = near + gas(below) * exp(-near * .8) * soft(4.4, 2.4, length(below)) * .8;   // below is the thin arc underneath
+  vec3 above, below; float early, edge = 2.598 * (1. + gravity * .24); followLight(p, above, below, early);
+  // Right at the edge the light circles the hole many times, and dots next to each other get very different answers. That
+  // looks like a dotted line, so only light that comes straight to us counts there (early). main() draws a clean line instead
+  float steady = soft(edge * 1.012, edge * 1.05, length(p));
+  vec3 near = gas(above) * max(early, steady), sum = near + gas(below) * exp(-near * .8) * soft(4.4, 2.4, length(below)) * .8 * steady;   // below is the thin arc underneath
   return fade(sum * 1.7, mix(.95, .3, max(listen, think))) * mix(vec3(1), tint * 1.1, max(listen, think));
 }
 #endif
-vec3 starLayer(vec2 at, float gap, float share, float size, float bright, float fat) {   // one star in some of the squares of a grid
-  vec2 cell = floor(at / gap), spot = vec2(random(vec3(cell, gap)), random(vec3(cell, gap + 1.))) * .8 + .1;
-  float pick = random(vec3(cell, gap + 2.)), kind = random(vec3(cell, gap + 3.)), d = length(at - (cell + spot) * gap);
-  if (pick > share) return vec3(0);
+vec3 starLayer(vec2 at, float gap, float share, float size, float bright, float fat, vec2 part) {   // one star in some of the squares of a grid
+  vec2 cell = floor(at / gap); float pick = random(vec3(cell, gap + 2.));
+  if (pick < share * part.x || pick > share * part.y) return vec3(0);
+  vec2 spot = vec2(random(vec3(cell, gap)), random(vec3(cell, gap + 1.))) * .8 + .1; float kind = random(vec3(cell, gap + 3.)), d = length(at - (cell + spot) * gap);
   float wink = .8 + .2 * sin(clock * (.3 + kind) + kind * 40.), big = size * (.6 + .7 * kind) * fat;
   vec3 paint = mix(vec3(1., .86, .72), vec3(.72, .84, 1.), soft(.15, .6, kind));                      // a few are warm, most are blue-white
-  return paint * bright * (.3 + .7 * kind * kind) * wink * (soft(big + .5, big - .4, d) + exp(-d / (big * 1.6)) * .22);
+  return paint * bright * (.3 + .7 * kind * kind) * wink * (soft(big + .5 * PX, big - .45 * PX, d) + exp(-d / (big * 1.6)) * .22);
 }
 vec3 space(vec2 at) {                    // deep space: almost black, with a faint band of haze
   vec2 far = vec2(at.x * .8 - at.y * .6, at.x * .6 + at.y * .8) / 470.; float drift = clock * .004;        // turned, so no straight edges show
@@ -172,12 +175,14 @@ vec3 space(vec2 at) {                    // deep space: almost black, with a fai
   vec3 paint = mix(vec3(.045, .08, .17), vec3(.095, .06, .15), soft(.35, .75, noise(vec3(far * 1.2 + 11.4, 5.5))));
   return NIGHT + paint * haze * .95;
 }
-vec3 starsAt(vec2 at, float fat) {       // stars of all sizes
+// Some stars are too far away for the black hole, so they always stay. The others get pulled in
+const vec2 ALL = vec2(0, 1), STAY = vec2(0, .28), GO = vec2(.28, 1);
+vec3 starsAt(vec2 at, float fat, vec2 part) {   // stars of all sizes
   float crowd = .34 + .35 * soft(.35, .7, noise(vec3(at / 470. * 1.3, 4.4)));
-  return starLayer(at + vec2(0, clock * .5), 21., crowd, .55, .34, fat) + starLayer(at + vec2(0, clock * .9), 83., .4, .8, .62, fat) + starLayer(at + vec2(0, clock * 1.4), 310., .42, 1.25, .95, fat);
+  return starLayer(at + vec2(0, clock * .5), 21., crowd, .55, .34, fat, part) + starLayer(at + vec2(0, clock * .9), 83., .4, .8, .62, fat, part) + starLayer(at + vec2(0, clock * 1.4), 310., .42, 1.25, .95, fat, part);
 }
 vec3 allStars(vec2 p) {
-  if (pull.y > .999) return vec3(0);                                                                 // the black hole has swallowed them all
+  if (pull.y > .999) return starsAt(p + middle, 1., STAY) * 1.8;                                     // the black hole has swallowed the rest
 #ifdef FINALE
   if (pull.y > .0001) {
     // The black hole drags the stars in along spirals, and they end up in its ring. For each dot we ask which star is
@@ -189,12 +194,12 @@ vec3 allStars(vec2 p) {
     for (int i = 0; i < 20; i++) {
       float k = (float(i) + late) / 20., eaten = max(pull.y - k * trail, 0.);
       float before = sqrt(now * now + eaten * edge * edge * 1.3), pressed = before / now, turn = angle - 2.1 * log(pressed);
-      sum += starsAt(tilt(before * vec2(cos(turn), sin(turn)), -1.) + middle, min(pressed, 7.) * (1. + .35 * speed)) * soft(edge * 1.13, edge * 1.03, before) * (1. - k * .8);
+      sum += starsAt(tilt(before * vec2(cos(turn), sin(turn)), -1.) + middle, min(pressed, 7.) * (1. + .35 * speed), GO) * soft(edge * 1.13, edge * 1.03, before) * (1. - k * .8);
     }
-    return sum * mix(1. / 12., .52 + .45 * exp(-now / (orb * 1.6)), speed) * soft(orb * .3, orb * .75, now) * (1. + .8 * pull.x);
+    return sum * mix(1. / 12., .52 + .45 * exp(-now / (orb * 1.6)), speed) * soft(orb * .3, orb * .75, now) * (1. + .8 * pull.x) + starsAt(p + middle, 1., STAY) * (1. + .8 * pull.x);
   }
 #endif
-  return starsAt(p + middle, 1.) * (1. + .8 * pull.x);                                                // they shine a little brighter while the sky bends
+  return starsAt(p + middle, 1., ALL) * (1. + .8 * pull.x);                                                // they shine a little brighter while the sky bends
 }
 vec2 bendSpace(vec2 p, float size) {     // around the black hole, the coach's voice bends space, and waves travel outwards
   float r = max(length(p) / size, .4), wave = sin(r * 2.4 - clock * 4.2) * soft(.9, 1.8, r) * exp(-max(r - 1., 0.) * .25);
@@ -209,39 +214,40 @@ float circle(float d, vec3 ring) { float k = (d - ring.x) / ring.y; return ring.
 
 void main() {
   vec2 at = vec2(gl_FragCoord.x, screen.y * dots - gl_FragCoord.y) / dots, p = at - middle;
-  float d = length(p) + .0001, light = 0., cover = 0.;                                // cover hides what is behind
+  float d = length(p) + .0001, light = 0., cover = 0.; vec3 face = vec3(0);                                // cover hides what is behind
   vec3 colours = vec3(0);                                                             // only the explosion and the black hole are colourful
   float bent = orb * pull.x; bent *= bent * .5; vec2 straight = p * (1. - bent / (d * d));
   if (gravity > .001) straight = bendSpace(straight, orb * .7);
   vec3 sky = space(straight + middle) + allStars(straight);                               // the hole bends the light of the stars too
   if ((hole < .999 || shine > .001) && disc > .01) {
     float size = orb * disc, r = d / size;
-    cover = soft(1. + 1. / size, 1. - 1. / size, r) * soft(.02, .12, disc);
+    cover = soft(1. + PX / size, 1. - PX / size, r) * soft(.02, .12, disc);
+    face = button(p / size, min(r, 1.)) * cover * (1. - hole);
     light = corona(p / size, max(r, 1.)) * shine * (1. - cover) + diamond(p / size, cover) * sparkle
       + glint(p) * exp(-max(r - 1., 0.) * 6.) * .55 * (1. - cover);
   }
 #ifdef FINALE
   if (hole > .01) {
-    float size = orb * hole * .5, heavy = 1. + gravity * .24, dark = soft(1. + 1. / size, 1. - 1. / size, d / size / heavy);
+    float size = orb * hole * .5, heavy = 1. + gravity * .24, dark = soft(1. + PX / size, 1. - PX / size, d / size / heavy);
     cover = max(cover, dark); light *= 1. - dark;
     light += glint(p) * exp(-max(d / size - 1., 0.) * 6.) * .5 * shown * (1. - dark);
     light += exp(-max(d / size - 1., 0.) * 9.) * .13 * (1. - pull.z) * soft(0., .5, hole) * (1. - dark);         // a faint edge, so you can see it before it has a ring
+    float rim = abs(d - size * heavy * 1.014) / (.55 + .5 * PX);                      // the clean thin line around the dark ball
+    light += exp(-rim * rim) * .34 * shown * pull.z * (1. + .5 * p.x / d) * (.6 + glow * .5) * (1. - dark);
     float wave = gravity * .05 * sin(d / size * 2.2 - clock * 4.2);
     colours += blackHole(vec2(p.x - p.y * wave, p.y + p.x * wave) / size * 2.598) * shown * (.12 + glow * glow * .85);
   }
-  if (cloud.y > .001) {
-    vec4 smoke = supernova(p); colours = colours * (1. - smoke.w * .5) + smoke.rgb * (1. - cover); sky *= 1. - smoke.w;
-  }
+  if (bubble.y > .001) colours += supernova(p) * (1. - cover);
   if (bloom.y > .001) colours += glare(p, d) * (1. - cover);
 #endif
   light += circle(d, pulse);
   vec3 colour = mix(sky * (1. - cover * .97), mix(tint, vec3(1), soft(.75, 1.6, light) * .7), 1. - exp(-light * 1.35));
-  colour += (1. - colour) * (1. - exp(-colours * 1.3));
+  colour += face + (1. - colour) * (1. - exp(-colours * 1.3));
   if (timer >= 0.) {                     // a thin circle that gets shorter
-    float line = soft(1.3, .3, abs(d - orb * 1.62)), turn = fract(atan(p.x, -p.y) / 6.28318 + 1.);
+    float line = soft(.6 + .6 * PX, .6 - .4 * PX, abs(d - orb * 1.62)), turn = fract(atan(p.x, -p.y) / 6.28318 + 1.);
     vec3 paint = timer < .2 ? vec3(.95, .62, .54) : vec3(.87, .91, .93);
     colour = mix(colour, paint, line * (turn < timer ? .75 : .09));
-    float tip = timer * 6.28318; colour = mix(colour, paint, soft(3.6, 2.6, length(p - vec2(sin(tip), -cos(tip)) * orb * 1.62)));
+    float tip = timer * 6.28318; colour = mix(colour, paint, soft(3. + .5 * PX, 3. - .5 * PX, length(p - vec2(sin(tip), -cos(tip)) * orb * 1.62)));
   }
   gl_FragColor = vec4(colour + (random(vec3(gl_FragCoord.xy, 5)) - .5) / 200., 1);    // a little grain, so there are no stripes
 }
@@ -256,12 +262,14 @@ const colour = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;   // some people ask their computer for less movement
 
 // ---------------------------------------------------------------- the canvas
-const view = document.getElementById("view"), titleBox = document.getElementById("title");
+const view = document.getElementById("view");
+// The name of the app goes in the page itself, because its font is loaded there. style.css says how it looks
+const titleBox = parent.document.getElementById("title") || parent.document.body.appendChild(Object.assign(parent.document.createElement("p"), { id: "title", ariaHidden: "true", textContent: "UNSTUCK" }));
 const gl = view.getContext("webgl", { antialias: false, alpha: false });
-let W = 0, H = 0, seen = "", sharp = 1, slow = 0, everyday = null, finale = null, spots = null;
-function build(finale) {                 // hand the program above to the graphics card
+let W = 0, H = 0, seen = "", sharp = .5, slow = 0, everyday = null, finale = null, spots = null;
+function build(name) {                 // hand the program above to the graphics card
   const program = gl.createProgram(), paint = document.getElementById("paint").textContent;
-  const parts = [[gl.VERTEX_SHADER, "attribute vec2 a; void main() { gl_Position = vec4(a, 0, 1); }"], [gl.FRAGMENT_SHADER, (finale ? "#define FINALE\n" : "") + paint]].map(([kind, code]) => {
+  const parts = [[gl.VERTEX_SHADER, "attribute vec2 a; void main() { gl_Position = vec4(a, 0, 1); }"], [gl.FRAGMENT_SHADER, `#define ${name}\n` + paint]].map(([kind, code]) => {
     const part = gl.createShader(kind);
     gl.shaderSource(part, code); gl.compileShader(part); gl.attachShader(program, part);
     return part;
@@ -280,17 +288,18 @@ function prepare() {
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);   // one big triangle covers the screen
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  everyday = build(false); finale = build(true);           // the explosion and the black hole are only in the second one
+  everyday = build("EVERYDAY"); finale = build("FINALE");   // the second one is only for the end
 }
 function resize() {
   W = view.clientWidth; H = view.clientHeight; seen = W + "/" + H;
-  const dots = Math.min(devicePixelRatio || 1, 2, Math.sqrt(3e6 / (W * H || 1))) * sharp;     // at most 3 million dots
+  // Up to 4K (8.3 million dots), even on a smaller screen: the browser blends them, which makes every line smooth
+  const most = millions => Math.sqrt(millions * 1e6 / (W * H || 1)), dots = Math.min(Math.max(devicePixelRatio || 1, 2), most(8.3)) * sharp;
   view.width = Math.round(W * dots); view.height = Math.round(H * dots);
   if (gl) gl.viewport(0, 0, view.width, view.height);
 }
 let current = null, opened = 0;            // opened goes to 1 once the finale is ready
 function use(made) { gl.useProgram(made.program); spots = made.spots; current = made; }
-const send = (name, ...v) => gl["uniform" + v.length + "f"](spots[name] ??= gl.getUniformLocation(current.program, name), ...v);
+const send = (name, ...v) => gl["uniform" + v.length + "f"](spots[name] === undefined ? spots[name] = gl.getUniformLocation(current.program, name) : spots[name], ...v);
 
 // ---------------------------------------------------------------- the coach
 // It is also the button for talking (see talk.py). Its light breathes while waiting, becomes an even ring that follows your
@@ -323,25 +332,25 @@ function ageStar(points, dieAt) {
   hole = shown = i === HOLE ? 1 : 0; shine = hole ? 1 - smooth(0, 1, opened) : 1;
   const since = clock - dieAt;
   if (i === HOLE && since < COLLAPSE) {
-    // Every part overlaps the next: the star shrinks to a point, the point starts to glow (see drawEnding), and after
-    // the supernova the hole opens in the middle of the cloud
+    // Every part overlaps the next: the star shrinks to a point, the point explodes (see drawEnding), and then
+    // the hole opens inside the white star that is left
     const old = LOOKS[HOLE - 1];
     star = { disc: old.disc * (1 - smooth(0, 4.4, since)), life: old.life + .3 * smooth(0, 3, since), paint: old.paint.map((v, n) => mix(v, [.75, .9, 1][n], smooth(1, 4, since))) };
     shine = 1 - smooth(2.4, 4.6, since);
-    hole = smooth(14.2, 21.5, since); shown = smooth(23, 26, since);
+    hole = smooth(14, 21.5, since); shown = smooth(23, 26, since);
   }
 }
 function drawEnding(since) {             // the supernova, in seconds since the star began to die
   const on = since < COLLAPSE;
-  // the hole is only a dark ball at first. Then it bends the sky, swallows every star, and builds its ring out of them
+  // the hole is only a dark ball at first. Then it bends the sky, swallows most of the stars, and builds its ring out of them
   if (!hole) send("pull", 0, 0, 0);
   else if (on) send("pull", smooth(18.5, 25, since), smooth(21.5, 35.6, since), clamp((since - 25) / 10.9));
   else send("pull", 1, 1, 1);
-  // a point of light grows into a white ball, and the glow around it dies down again
-  send("bloom", orbR * (.05 + .1 * smooth(2.4, 4.6, since) + .5 * smooth(4, 7.4, since) + .4 * smooth(7, 12, since)), on ? smooth(2.2, 6.6, since) * (1 - smooth(7, 13.5, since)) : 0);
-  // the ball turns into smoke: it grows, cools from white to blue and pink, and then its middle opens
-  send("cloud", orbR * (.12 + .75 * smooth(4.6, 10.5, since) + .85 * smooth(8, 24, since)), on ? smooth(4.8, 7.6, since) * (1 - smooth(15.5, 23.5, since)) : 0,
-    1 - smooth(7.8, 14.2, since), .78 * smooth(13.6, 23, since));
+  // a point of light swells into a white glow, shrinks back to a small star, and goes out when the hole opens inside it
+  send("bloom", orbR * (.05 + .09 * smooth(2.4, 4.6, since) + .5 * smooth(4, 6.8, since) - .47 * smooth(6.6, 11, since)), on ? smooth(2.2, 6.2, since) * (1 - smooth(14.5, 20.5, since)) : 0);
+  // a bubble of glowing threads appears inside the glow. It grows quickly at first, then slower, and fades away
+  const age = Math.max(since - 5.6, 0);
+  send("bubble", orbR * (.3 + .95 * (1 - Math.exp(-age * .36)) + .036 * age), on ? smooth(6, 8.4, since) * (1 - smooth(12.5, 22.5, since)) : 0, 1 - smooth(7.5, 12.5, since));
 }
 function drawStar(t, dt) {
   const goal = moodShow > .3 && MOODS[mood] || star.paint, on = name => mood === name && moodShow > .3 ? 1 : 0;
@@ -359,9 +368,9 @@ function drawStar(t, dt) {
   speaking = mix(speaking, on("speaking"), Math.min(1, dt * 4));
   const rest = mix(mix(.8 + .1 * Math.sin(t * .9), mix(.42, .8, hole), speaking), .5, think);          // a star dims in the pauses between words
   const since = t - dieAt, step = t - begin, ending = hole > 0 || since < COLLAPSE;
-  const made = ending && isReady(finale) ? finale : everyday;
+  const endReady = isReady(finale), made = ending && endReady ? finale : everyday;
   if (!isReady(made)) return;
-  if (isReady(finale)) opened = Math.min(1, opened + dt * .7);
+  if (endReady) opened = Math.min(1, opened + dt * .7);
   use(made);
   send("screen", W, H); send("middle", W / 2, orbY); send("dots", view.width / W); send("clock", t % 3600);
   send("orb", Math.max(orbR, 1)); send("disc", orbR < 14 ? 0 : star.disc * (1 + Math.sin(t * 1.3) * .008 + swell * .03));
@@ -399,7 +408,7 @@ async function readVoice(file) {
   } catch { /* then it just moves gently while the coach speaks */ }
 }
 
-// The words are hidden while the coach can be heard, and a button brings them back
+// The words are hidden while the coach can be heard, and a switch in the corner brings them back
 let button = null;
 function savedChoice(value) {
   try {
@@ -412,16 +421,18 @@ function lookAtWords() {
   if (coachVoice && coachVoice.currentSrc && coachVoice.currentSrc !== voiceFile) readVoice(coachVoice.currentSrc);
   // Some browsers block sound until you click. Then nobody hears it, so show the words
   const blocked = coachVoice && coachVoice.paused && !coachVoice.currentTime && performance.now() - voiceFrom > 1500;
-  const needed = !coachVoice || blocked || !line || line.classList.contains("always");
-  const show = needed || savedChoice() === "show";
+  // On the first page the question shows unless they switched the words off. Later it is the other way round
+  const first = titleGoal === 1, needed = !first && (!coachVoice || blocked || !line || line.classList.contains("always"));
+  const show = needed || (first ? savedChoice() !== "hide" : savedChoice() === "show");
   page.body.classList.toggle("orb-only", !show);
   if (!button || !button.isConnected) {
-    button = page.getElementById("words-button") || page.body.appendChild(Object.assign(page.createElement("button"), { id: "words-button" }));
-    button.onclick = () => { savedChoice(savedChoice() === "show" ? "hide" : "show"); look(); };
+    button = page.getElementById("words-button") || page.body.appendChild(Object.assign(page.createElement("button"), { id: "words-button", type: "button", innerHTML: "<span>Words</span><i></i>" }));
+    button.setAttribute("role", "switch");
+    button.onclick = () => { savedChoice(button.getAttribute("aria-checked") === "true" ? "hide" : "show"); look(); };
   }
-  button.hidden = needed;
-  const label = show ? "Hide words" : "Show words";
-  if (button.textContent !== label) button.textContent = label;
+  button.setAttribute("aria-checked", show);
+  button.disabled = needed;                                // without sound the words have to stay
+  button.title = needed ? "There is no sound here, so the words stay on" : show ? "Hide the coach's words" : "Show the coach's words";
 
   // The words sit just above the controls, and the star has all the room that is left
   const titleTop = Math.max(64, H * .1), titleEnd = titleGoal ? titleTop + titleBox.offsetHeight + 10 : 62;
@@ -478,13 +489,27 @@ function grow(now) {
 const shownPoints = () => mix(wasPoints, points, smooth(0, 2.5, clock - begin));   // it changes in 2.5 seconds
 
 // ---------------------------------------------------------------- every frame
-let clock = 0, before = 0, usual = 0;      // usual is how sharp the picture was before the supernova
+let clock = 0, before = 0, usual = 0, beat = .1, tested = 0;     // usual is how sharp the picture was before the supernova, beat is the normal time between two pictures
+// How many dots can this computer draw? Time a few pictures, and pick the sharpness that takes at most 12 thousandths of a second, so about 60 pictures a second
+function testSpeed() {
+  const wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));        // waits until the graphics card is done
+  tested++; drawStar(clock, 0); wait();
+  const start = performance.now();
+  for (let i = 0; i < 4; i++) drawStar(clock, 0);
+  wait();
+  const each = (performance.now() - start) / 4;
+  sharp = clamp(sharp * Math.sqrt(12 / each), .3, 1); seen = "";
+}
 function frame(ms) {
   const wait = (ms - before) / 1000 || 0, dt = clamp(wait, 0, .1);
   before = ms; clock += dt;
-  slow = wait > .04 && wait < .5 ? slow + 1 : Math.max(0, slow - 1);
+  if (wait > .004) beat = Math.min(beat, mix(beat, wait, .1));
+  // It starts at half sharpness, and is tested as soon as the star is there. While the black hole is still being prepared the
+  // computer is busy, so if the first test said "less than 4K", it gets a second chance afterwards
+  if (gl && everyday.ready && (!tested && clock > .5 || tested === 1 && opened === 1 && sharp < 1)) testSpeed();
+  slow = wait > Math.max(.026, beat * 1.7) && wait < .5 ? slow + 1 : Math.max(0, slow - 1);
   if (clock - dieAt > COLLAPSE && usual) { if (sharp < usual) { sharp = usual; seen = ""; } usual = 0; }   // the supernova is hard work, but it is over
-  if (slow > (usual ? 10 : 40) && sharp > .4) { sharp *= .7; slow = 0; seen = ""; }   // too much for this computer, so draw fewer dots
+  if (slow > (usual ? 10 : 40) && sharp > .3) { sharp *= .7; slow = 0; seen = ""; }   // too much for this computer, so draw fewer dots
   if (seen !== view.clientWidth + "/" + view.clientHeight) resize();
   const ease = (v, goal) => Math.abs(goal - v) < .005 ? goal : mix(v, goal, Math.min(1, dt * 4));
   moodShow = ease(moodShow, moodGoal ? 1 : 0); orbY = ease(orbY, orbGoalY); orbR = ease(orbR, orbGoalR);

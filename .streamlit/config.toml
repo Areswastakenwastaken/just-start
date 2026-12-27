@@ -1,11 +1,25 @@
 [client]
 toolbarMode = "minimal"
 
+[server]
+enableStaticServing = true  # lets the page use the fonts in the static folder
+
 [theme]
 base = "dark"
 primaryColor = "#cfe0ea"
 backgroundColor = "#04050a"
 secondaryBackgroundColor = "#111520"
 textColor = "#e6ebee"
-font = "sans-serif"
+font = "Oxanium, sans-serif"
 baseRadius = "large"
+
+# Both are open fonts (SIL Open Font License), see the licence files next to them
+[[theme.fontFaces]]
+family = "Oxanium"
+url = "app/static/Oxanium.ttf"
+weight = "200 800"
+
+[[theme.fontFaces]]
+family = "Bruno Ace"
+url = "app/static/BrunoAce.ttf"
+weight = "400"

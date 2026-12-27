@@ -25,7 +25,7 @@ TIMER_SECONDS = int(os.getenv("TIMER_SECONDS", "300"))
 SAME_AS_ME = "Same as me"
 NOT_STARTED = "I didn't start"
 
-st.set_page_config(page_title="Unstuck", page_icon="⏱️")
+st.set_page_config(page_title="Unstuck", page_icon=str(Path(__file__).with_name("icon.png")))
 st.html(Path(__file__).with_name("style.css"))  # makes the sky fill the window
 
 if not voice.MOCK and not os.getenv("SARVAM_API_KEY"):

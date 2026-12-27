@@ -17,7 +17,7 @@
 .line { line-height: 1.5; font-weight: 300; letter-spacing: .01em; transition: opacity .5s .6s, transform .5s .6s; }
 .line.short { font-size: clamp(1.2rem, 2.3vw, 2.5rem); }
 .line.long { font-size: clamp(1rem, 1.6vw, 1.7rem); }
-.line p { margin: 0; font-weight: inherit; }
+.line p { margin: 0; font-size: inherit; font-weight: inherit; }
 .line .more { margin-top: .7em; animation: float-in .7s .6s both; }
 /* A long answer scrolls inside a box as tall as a normal reply. The edge fades to show there is more */
 .line.scroll { max-height: 7.1em; padding: 0 14px 1.4em 0; overflow-y: auto; overscroll-behavior: contain;
@@ -35,11 +35,20 @@
 /* While the coach can be heard, only the star shows. Screen readers can still read the words */
 .orb-only :is(.line, .note) { opacity: 0; pointer-events: none; transition: opacity .4s; }
 .st-key-star_button { position: absolute; }  /* its button and hint place themselves, see talk.py */
-#words-button { position: fixed; z-index: 4; top: 12px; left: 0; right: 0; margin: 0 auto; width: fit-content; padding: 6px 12px;
-  border: 0; background: none; color: #93a1ac; font: 400 .78rem "Source Sans", sans-serif; letter-spacing: .06em; cursor: pointer; }
-#words-button:is(:hover, :focus-visible) { color: #fff; outline: none; text-decoration: underline; text-underline-offset: 4px; }
-#words-button[hidden] { display: none; }
-@media (min-width: 621px) { body:has(#words-button:not([hidden])) .practice { top: 38px; } }
+/* The name of the app, on the first page. trip.html puts it in the right place and fades it in and out */
+#title { position: fixed; z-index: 2; left: 0; right: 0; margin: 0; text-align: center; color: #e6ebee; opacity: 0; pointer-events: none; transition: opacity .8s;
+  font: 400 clamp(27px, 3.7vw, 44px)/1.1 "Bruno Ace", Oxanium, sans-serif; letter-spacing: .26em; text-indent: .26em; }
+
+/* The switch for the words, in the top corner */
+#words-button { position: fixed; z-index: 4; top: 8px; right: 12px; min-height: 44px; padding: 0 8px; display: flex; align-items: center; gap: 10px;
+  border: 0; background: none; color: #a9b6c0; font: 400 .86rem Oxanium, sans-serif; letter-spacing: .02em; cursor: pointer; transition: color .25s; }
+#words-button i { width: 34px; height: 20px; border-radius: 20px; border: 1px solid #8494a3; position: relative; transition: background .25s, border-color .25s; }
+#words-button i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: #a9b6c0; transition: transform .25s, background .25s; }
+#words-button[aria-checked="true"] i { background: #cfe0ea; border-color: #cfe0ea; }
+#words-button[aria-checked="true"] i::after { transform: translateX(14px); background: #04050a; }
+#words-button:is(:hover, :focus-visible):not(:disabled) { color: #fff; }
+#words-button:focus-visible { outline: 1px solid #8fa1ae; border-radius: 8px; }
+#words-button:disabled { opacity: .6; cursor: default; }
 
 @keyframes float-in { from { opacity: 0; transform: translateY(18px); filter: blur(4px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
@@ -57,9 +66,13 @@
 
 /* The timer. The thin circle around the star shows it too: trip.html reads it from the hidden .fuse */
 .st-key-panel [data-testid="stMetric"] { text-align: center; }
-.st-key-panel [data-testid="stMetricValue"] { font-size: 2.4rem; line-height: 1.1; font-weight: 200; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+.st-key-panel [data-testid="stMetricValue"] { font-size: 2.4rem; line-height: 1.1; font-weight: 300; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
 .st-key-panel [data-testid="stElementContainer"]:has(.fuse) { position: absolute; }
 .fuse { position: absolute; opacity: 0; animation: burn linear both; }
+
+/* The two small buttons in the answer box react to a wider area than you see, so they are easy to tap */
+.st-key-panel [data-testid="stChatInput"] button { position: relative; }
+.st-key-panel [data-testid="stChatInput"] button::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
 
 /* Buttons are plain words */
 .st-key-panel :is(.stButton, .stPopover) button { min-height: 1.9rem; padding: 0; color: #a9b6c0; transition: color .25s; }
@@ -90,12 +103,12 @@
   transition: opacity .6s;
 }
 /* It fades back too, once the person is talking to the coach */
-.stApp:has(.trip[data-title="0"], .st-key-panel textarea:focus) .st-key-language:not(:hover, :focus-within) { opacity: .4; }
+.stApp:has(.trip[data-title="0"], .st-key-panel textarea:focus) .st-key-language:not(:hover, :focus-within) { opacity: .62; }
 
 /* The bar to hear the line again, in the other corner */
 /* It sits above the two badges that Streamlit puts in this corner online */
 .st-key-replay { position: fixed; z-index: 3; right: 20px; bottom: 54px; width: 170px !important; }
-.st-key-replay audio { height: 40px; color-scheme: dark; opacity: .4; transition: opacity .6s; }
+.st-key-replay audio { height: 40px; color-scheme: dark; opacity: .62; transition: opacity .6s; }
 .st-key-replay audio:hover { opacity: 1; }
 
 @media (max-width: 1060px) {  /* no room beside the panel, so these two go underneath */
@@ -110,5 +123,10 @@
   .st-key-panel { bottom: 112px; }  /* these three make room for Streamlit's badges */
   .st-key-language, .st-key-replay { bottom: 54px; }
   .practice { top: auto; bottom: 12px; left: 16px; right: auto; margin: 0; max-width: 56vw;
-    font-size: .65rem; text-align: left; }  /* the top belongs to the "Show words" button */
+    font-size: .65rem; text-align: left; }  /* the top belongs to the switch for the words */
+  /* Taller buttons for fingers, side by side so the star keeps its room */
+  .st-key-panel :is(.stButton, .stPopover) button, .copy { min-height: 44px; }
+  .st-key-panel [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; }
+  .st-key-panel [data-testid="stColumn"] { min-width: 0; flex: 1 1 0; }
+  .st-key-panel [data-testid="stColumn"] :is(.stButton, .stPopover) button p { font-size: .82rem; line-height: 1.2; }
 }

@@ -13,7 +13,7 @@ button { position: fixed; z-index: 3; left: 50%; top: var(--orb-y, 40vh); width:
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 button:focus-visible { outline: 1px solid #8fa1ae; outline-offset: 6px; }
 p { position: fixed; z-index: 3; left: 0; right: 0; top: calc(var(--orb-y, 40vh) + var(--orb-r, 90px) * 1.62 + 8px); margin: 0;
-  text-align: center; font: 13px "Source Sans", sans-serif; letter-spacing: .06em; color: #a9b6c0; pointer-events: none; text-shadow: 0 0 4px #04050a, 0 0 8px #04050a; }
+  text-align: center; font: 13px Oxanium, sans-serif; letter-spacing: .06em; color: #a9b6c0; pointer-events: none; text-shadow: 0 0 4px #04050a, 0 0 8px #04050a; }
 """
 JS = """
 const LONGEST = 29000, HOLD = 400;       // thousandths of a second
