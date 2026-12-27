@@ -13,7 +13,7 @@ from urllib.parse import quote
 import budget
 import coach
 from store import now
-from voice import LANGUAGES, MOCK, translate
+from voice import LANGUAGES, MOCK, translate, written_language
 
 # For each kind of help: its button, the icon, what the coach asks, what to take a photo of, and what
 # the box for typing says once there is an answer
@@ -231,7 +231,7 @@ def asked_language(request):
     return None if choice == "not_said" else choice
 
 
-def who_and_what(request):
+def who_and_what(request, language=None):
     """A complaint about the landlord must go to the landlord, and say you. So first work out who gets
     the message and what it asks of them."""
     return ask(
@@ -244,15 +244,16 @@ def who_and_what(request):
         "the bakery charged me twice, 300 rupees = To the bakery: you charged me 300 rupees twice, please "
         "return it\n\n"
         "Leave out that they ignore me or are rude, and ask for what I need. Keep my other details and add none. Keep my language. Write only the line.",
-        request, max_words=60)
+        request, max_words=60, language=language)
 
 
 def is_grumble(request):
     """True if they only say what someone does wrong, and not what to write to them."""
     return coach.pick("Someone wants a message written. What do they say?", request[:2000], {
-        "problem": "They describe what is wrong or what someone did or didn't do, and don't say what the message "
-                   "should tell or ask",
-        "message": "They say what to write, tell, ask, remind, wish, book or reply, or ask for a refund or leave",
+        "problem": "They only state a fact about what is wrong, or what someone did or didn't do, such as the "
+                   "plumber didn't come. No word such as write, tell, ask or say is in it",
+        "message": "They ask for a message in words such as write, tell, ask, say, remind, wish, book or reply, "
+                   "or want a refund or leave",
     }, sure=0.5) == "problem"
 
 
@@ -262,6 +263,9 @@ def write_message(request, file="", before="", grumble=False):
         return "Hello, my order arrived broken. Please send me a refund. Thank you."
     is_email = before.startswith("Subject:") or re.search("mail|मेल", request.lower())
     language = asked_language(request)
+    if not language and not file and not before:  # Hindi words get a Hindi message
+        names = {code: name for name, code in LANGUAGES.items() if code != "en-IN"}
+        language = names.get(written_language(request))
     said = (
         "Write the message that I want to send, as me. It goes straight to the person or people I name, "
         "so speak to them, and say you when you mean them. "
@@ -279,10 +283,12 @@ def write_message(request, file="", before="", grumble=False):
         + "Never leave a gap to fill in. Write in the language of the message that I am answering, or "
         "else the same language and letters that I used. Reply with only the message.")
     if not file and not before and (grumble or is_grumble(request)):
-        request = who_and_what(request)
+        request = who_and_what(request, language)
     message = ask(said, request, file, before, language=language)
     if adds_something(request, file, before, message):
         print("The message said something that they didn't, so asking again")
+        if not file and not before and not request.startswith("To "):
+            request = f"{request}\n\n{who_and_what(request, language)}"
         message = ask(f"{said}\nYour last try blamed them, talked about them instead of to them, or said things "
                       "that I never told you. Say you to the person who gets it, and only ask for what I need.",
                       request, file, before, language=language, think="low")
