@@ -4,6 +4,7 @@ import io
 import os
 import re
 import time
+import unicodedata
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
@@ -22,6 +23,22 @@ LANGUAGES = {
     "Kannada": "kn-IN", "Malayalam": "ml-IN", "Marathi": "mr-IN", "Odia": "od-IN",
     "Punjabi": "pa-IN", "Tamil": "ta-IN", "Telugu": "te-IN",
 }
+
+
+# The first word of a letter's official name, such as "TAMIL LETTER A", tells its language
+LETTERS = {"DEVANAGARI": "hi-IN", "BENGALI": "bn-IN", "GUJARATI": "gu-IN", "KANNADA": "kn-IN",
+           "MALAYALAM": "ml-IN", "ORIYA": "od-IN", "GURMUKHI": "pa-IN", "TAMIL": "ta-IN",
+           "TELUGU": "te-IN"}
+
+
+def written_language(text, last="en-IN"):
+    """The language of typed words. Marathi has the same letters as Hindi, so then look at the
+    language they used last."""
+    for letter in text:
+        language = LETTERS.get(unicodedata.name(letter, "").split(" ")[0])
+        if language:
+            return last if last == "mr-IN" and language == "hi-IN" else language
+    return "en-IN"  # English letters, which may also be Hinglish
 
 
 def get_client():

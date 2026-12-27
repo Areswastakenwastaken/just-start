@@ -67,6 +67,19 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
 16. The coach never works out a sum in a step or tip, because it gets them wrong without thinking. For
    chores such as a message, a call or a meal, the help stage writes the real words or steps. (built)
 
+17. Everyday help, made for phones: write a message, explain a paper, a to-do list, reminders and a meal.
+   It only gets things ready: the person sends, saves or buys. It must never say something about a
+   paper that is not in it, so Prism checks every sentence, and Python works out dates and checks
+   numbers. Scams, threats and cries for help get fixed warnings from `everyday.py`, never written by
+   the model. Schoolwork goes to the coach. A finished chore earns 5 points. (built, only on the
+   `art-experiments` branch)
+
+18. The first page fixes problems instead of coaching: the user wants it to do things, not to tell them what
+   to do. `fixer.py` splits a problem up, makes the first part and plans the rest. Python makes the
+   schedule, never the model. Missed things are moved without scolding. Never invent facts in what it
+   makes, and never answer schoolwork: set up headings with questions. Steps 2 to 7 above now start with
+   the "Coach me instead" button. (built, only on the `art-experiments` branch)
+
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
 ## Files
@@ -76,9 +89,13 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `reader.py`: turns an uploaded file into text. Text files are free to open; Sarvam
   reads PDFs, Word files and photos
 - `eyes.py`: looks at photos with Gemma 4, an open model from Token Factory
+- `fixer.py`: splits a problem up, makes the first part and fits the rest into the user's days
+- `everyday.py`: what the everyday helpers say, and the checks that keep them honest
+- `phone.py`: the camera button, the WhatsApp, Share and Copy buttons, and a copy of the to-do list in
+  the browser. They are in JavaScript because Streamlit doesn't have them
 - `app.py`: Streamlit page, timer and stages (task -> blocker -> details
   -> timer -> check_in, which loops back to timer. Someone stuck goes to help first, and
-  draft is for saying the work out loud. care is for someone in danger, and voice is for recording your own voice)
+  draft is for saying the work out loud. everyday is for chores. care is for someone in danger, and voice is for recording your own voice)
 - `store.py`: history in JSON files, points. Online, an id kept in the browser gives each visitor their
   own file in `histories/`. On your own computer it is always `history.json`
 - `budget.py`: counts what Sarvam costs each day in `spending.json`. After `DAILY_LIMIT` rupees (100
@@ -106,7 +123,9 @@ and say so if another file has to change.
   `transcript` is what it heard. `mode="codemix"` keeps English words in English letters.
 - Text to speech: `bulbul:v3`. The parameter is `language_code`, NOT
   `target_language_code`. Max 2,500 characters, 11 languages.
-- Prism: `client.decisions.create`, model `sarvam-prism`. A `choice` question matches
+- A quick 105B answer (no thinking) copies names, amounts and phrases from the examples in the prompt. So
+  describe what you want, and don't put example facts in. It is good at filling in numbered lines.
+- Prism: `client.decisions.create`, model `sarvam-prism`. One request can hold several questions. A `choice` question matches
   a new excuse to past ones. It counts as a repeat only at 80% probability or more.
   Prism also judges the check-in answer, tells struggling from excuses and spots changes
   of subject.

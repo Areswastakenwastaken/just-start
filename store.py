@@ -120,6 +120,61 @@ def points_today():
                if reward["when"].startswith(today))
 
 
+def list_file():
+    """The to-do list sits next to the history, so each visitor has their own."""
+    file = my_file()
+    return file.with_name(f"{file.stem}.list.json")
+
+
+def has_list():
+    return list_file().exists()
+
+
+def load_todos():
+    with LOCK:
+        try:
+            return json.loads(list_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):  # no list yet, or a damaged one
+            return []
+
+
+def change_todos(add=(), remove=()):
+    """Add new things to the end of the list, and take off the ones that are done."""
+    with LOCK:
+        before = load_todos()
+        todos = before + [thing for thing in dict.fromkeys(add) if thing not in before]
+        todos = [thing for thing in todos if thing not in remove]
+        if todos == before:
+            return
+        file = list_file()
+        file.parent.mkdir(exist_ok=True)
+        new_file = file.with_suffix(".new.json")
+        new_file.write_text(json.dumps(todos, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(new_file, file)
+
+
+def schedule_file():
+    file = my_file()
+    return file.with_name(f"{file.stem}.plan.json")
+
+
+def load_schedule():
+    with LOCK:
+        try:
+            return json.loads(schedule_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):  # none yet, or a damaged one
+            return []
+
+
+def save_schedule(schedule):
+    with LOCK:
+        file = schedule_file()
+        file.parent.mkdir(exist_ok=True)
+        new_file = file.with_suffix(".new.json")
+        new_file.write_text(json.dumps(schedule, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(new_file, file)
+
+
 def count_excuses():
     """How often each excuse was used, such as {"after dinner": 2}."""
     # Sessions saved before excuse memory existed only have a "blocker"

@@ -8,7 +8,7 @@ import streamlit as st
 # An invisible round button on top of the star. trip.html says where the star is.
 HTML = '<button type="button" aria-label="Hold to talk"></button><p role="status"></p>'
 CSS = """
-button { position: fixed; z-index: 3; left: 50%; top: var(--orb-y, 40vh); width: calc(var(--orb-r, 90px) * 2.3);
+button { position: fixed; z-index: 3; left: 50%; top: var(--orb-y, 40vh); width: max(56px, calc(var(--orb-r, 90px) * 2.3));
   aspect-ratio: 1; transform: translate(-50%, -50%); border: 0; border-radius: 50%; background: none; cursor: pointer;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 button:focus-visible { outline: 1px solid #8fa1ae; outline-offset: 6px; }

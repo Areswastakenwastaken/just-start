@@ -2,7 +2,9 @@
 import io
 import os
 import random
+import re
 import time
+from datetime import datetime, timedelta
 from html import escape
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,7 +16,10 @@ load_dotenv()  # must come before the imports below, which read settings
 
 import budget
 import coach
+import everyday
 import eyes
+import fixer
+import phone
 import reader
 import rocket
 import store
@@ -24,6 +29,7 @@ import voice
 TIMER_SECONDS = int(os.getenv("TIMER_SECONDS", "300"))
 SAME_AS_ME = "Same as me"
 NOT_STARTED = "I didn't start"
+FIXER = os.getenv("FIXER") != "0"  # with FIXER=0 the coach asks questions first, like it used to
 
 st.set_page_config(page_title="Unstuck", page_icon=str(Path(__file__).with_name("icon.png")))
 st.html(Path(__file__).with_name("style.css"))  # makes the sky fill the window
@@ -32,21 +38,40 @@ if not voice.MOCK and not os.getenv("SARVAM_API_KEY"):
     st.error("No API key found. Copy .env.example to .env and add your key.")
     st.stop()
 
-# The app moves through these stages: task -> blocker -> details -> timer -> check_in
+# They tell their problem on the first page (task). We split it up, do the first part ourselves and make
+# a schedule. The part stage shows what we made, and the day stage shows their schedule.
+# "Coach me instead" goes through these stages: blocker -> details -> timer -> check_in
 # After check_in it goes back to timer with the next step, until the plan is finished.
 # Someone who is stuck goes to the help stage first, and then back to the same step.
 # In the voice stage, before a task, they record their voice so that the coach sounds like them.
 # In the draft stage they say their work out loud instead of typing it.
+# In the everyday stage they get help with a chore, such as a message or a bill. It has no timer.
 # If they sound like they may hurt themselves, everything stops and the care stage shows help.
 s = st.session_state
-if "stage" not in s:
-    s.stage = "task"
-    s.strictness = 0  # 0 is kind, 3 is very strict
+s.setdefault("stage", "task")
+s.setdefault("strictness", 0)  # 0 is kind, 3 is very strict
 if "visitor" not in s:
     visitor = store.find_visitor()
     if visitor == "":
         st.stop()  # the browser answers in a moment, and then the page runs again
     s.visitor = visitor
+# If our copy of a list was lost, their phone may still have one
+saved = phone.keep_in_pocket("todos", store.load_todos(), lost=not store.has_list(), keep=bool(s.visitor))
+if saved:
+    store.change_todos(add=[str(thing)[:200] for thing in saved])
+saved = phone.keep_in_pocket("plan", store.load_schedule(), lost=not store.schedule_file().exists(),
+                             keep=bool(s.visitor))
+if saved and all(isinstance(part, dict) and part.keys() >= fixer.FIELDS for part in saved):
+    store.save_schedule(saved)
+
+if FIXER and "looked" not in s:  # once each visit: what was missed gets a new time, without a fuss
+    s.looked = True
+    before = store.load_schedule()
+    schedule, moved = fixer.move_missed(before)
+    if len(schedule) < len(before) or moved:  # an appointment that is over goes away
+        store.save_schedule(schedule)
+    if moved:
+        s.reward = f"I found a new time for {len(moved)} thing{'s' if len(moved) > 1 else ''} you missed"
 
 # Today's points make the star grow old. The app's name shows on the first page only.
 rocket.draw(store.points_today(), show_title=s.stage == "task")
@@ -61,13 +86,18 @@ with st.container(key="language"):
 chosen = None if s.coach_language == SAME_AS_ME else s.coach_language
 
 
-def get_answer():
-    """Let the user speak, type or add a file. Returns (text, language), or None if waiting."""
-    hint = "Or type, or show a photo" if s.stage == "check_in" else "Or type, or add a file"
-    typed = st.chat_input(hint, key=f"answer_{s.stage}", accept_file=True,
-                          file_type=reader.FILE_TYPES, max_upload_size=reader.MAX_MB)
+def get_answer(hint="Or type, or add a file", photo=None):
+    """Let the user speak, type or add a file. Returns (text, language), or None if waiting.
+    photo is what the big camera button says. It takes files too, so then the box is only for words."""
+    picked = phone.photo_button(photo, key=f"photo_{s.kind}") if photo else None
+    if s.stage == "everyday":
+        words = st.chat_input(hint, key="answer_everyday")
+        typed = words and SimpleNamespace(text=words, audio=None, files=[])
+    else:
+        typed = st.chat_input(hint, key=f"answer_{s.stage}", accept_file=True,
+                              file_type=reader.FILE_TYPES, max_upload_size=reader.MAX_MB)
     talked = spoken()  # always ask for both, or the star's button would vanish for a moment
-    sent = typed or talked
+    sent = typed or talked or (picked and SimpleNamespace(text="", audio=None, files=[picked]))
     if sent:
         # Keep the answer until the coach has replied. If they click something while it is
         # thinking, the page starts again and would forget what they said.
@@ -87,7 +117,9 @@ def spoken():
 def read_answer(sent):
     """Turn what they sent into (stage, text, language), or None if we can't use it."""
     text, language = sent.text.strip(), s.get("language", "en-IN")
-    if not text and sent.audio:
+    if text:
+        language = voice.written_language(text, language)
+    elif sent.audio:
         recording = sent.audio.getvalue()
         problem = voice.recording_problem(recording)
         if problem:
@@ -103,12 +135,14 @@ def read_answer(sent):
         if s.stage in ("blocker", "details"):
             st.info("Got your file. Now answer my question.")
             return None
-        text = ("Here is my work." if s.stage in ("check_in", "help")
+        text = (everyday.PHOTO_ONLY if s.stage == "everyday"
+                else "Here is my work." if s.stage in ("check_in", "help")
                 else f"The task in my file, {sent.files[0].name}")
+        return s.stage, text, language
     danger = coach.find_danger(text)
     if danger == "crisis":
         show_care(language)
-    if danger == "harmful":
+    if danger == "harmful" and s.get("kind") != "explain":  # explaining a nasty message is fine
         st.warning("I can't help with something that could hurt someone. "
                    "Tell me about something else.")
         return None
@@ -151,9 +185,9 @@ def save_file(file):
                 if photo:
                     text = see(photo, s.plan[s.at] if is_work else "")
         if not text:  # not a photo, or a photo of a page of writing
-            photo = None
             with st.spinner("Reading your file..."):
-                text = reader.read_file(file.name, file.getvalue())
+                text = read_page(file, photo)
+            photo = None
     except reader.CannotRead as problem:
         st.warning(str(problem))
         return False
@@ -166,12 +200,31 @@ def save_file(file):
 
 
 def see(photo, step):
-    """Put a photo into words. If that fails, reading its text may still work."""
+    """Put a photo into words. Returns "" for a page of writing, because Document AI reads those
+    better. If this fails, reading its text may still work."""
     try:
-        return eyes.describe(photo, step)
+        if s.stage != "everyday":
+            return eyes.describe(photo, step)
+        if s.get("kind") == "cook":
+            return eyes.list_food(photo)
+        # A chat needs to know who wrote what. All the other papers are pages of writing
+        return eyes.read_chat(photo) if s.get("kind") == "message" else ""
     except Exception as error:
         print("Looking at the photo failed:", error)
         return ""
+
+
+def read_page(file, photo):
+    """Read the writing in a file. If a photo has none, such as a warning light, describe it."""
+    try:
+        return reader.read_file(file.name, file.getvalue())
+    except reader.CannotRead:
+        if not photo or s.stage != "everyday":
+            raise
+        text = eyes.describe(photo)
+        if not text:
+            raise
+        return text
 
 
 def coach_says(text, own_voice=True, spoken=None):
@@ -194,7 +247,7 @@ def switch_language():
         line = "\n\n".join(voice.translate_all(parts, chosen))
         if "step" in s:
             s.step = line if s.step == s.line else voice.translate(s.step, chosen)
-        coach_says(line, spoken=coach.main_point(line) if s.stage == "help" else None)
+        coach_says(line, spoken=coach.main_point(line) if s.stage in ("help", "everyday") else None)
         if "plan" in s:
             s.plan = voice.translate_all(s.plan, chosen)
     except Exception as error:
@@ -202,26 +255,38 @@ def switch_language():
         st.warning(f"I couldn't repeat that in {chosen}, but my next reply will be.")
 
 
-def show_line(text, note="", always=True):
+def show_line(text, note="", always=True, headings=False):
     """Put a line in the middle of the screen. The words float in one after another.
     trip.html hides them while the coach can be heard, unless they must always show.
-    A very long answer gets a box that scrolls, so it takes no more room than a short one."""
+    A very long answer gets a box that scrolls, so it takes no more room than a short one.
+    With headings, "How to pay: at the office" gets a heading, and always gets the box."""
     first, *rest = [part for part in text.splitlines() if part.strip()]
     words = " ".join(f'<span style="animation-delay:{i * 0.07:.2f}s">{escape(word)}</span>'
                      for i, word in enumerate(first.split()))
-    more = "".join(f'<p class="more">{escape(part)}</p>' for part in rest)
-    size = "long" if len(text) > 150 else "short"
+    more = ""
+    for part in map(escape, rest):
+        if headings:
+            part = re.sub(r"^([^:]{2,40}): ", r"<b>\1</b> ", part)
+        more += f'<p class="more">{part}</p>'
+    size = "long" if len(text) > 150 or headings else "short"
     if always or len(text) > 450:
         size += " always"
     if len(text) > 450:
-        size += " scroll"
         note = f"{note} · Scroll to read it all" if note else "Scroll to read it all"
-    middle.html(f'<p class="note">{escape(note)}</p>'
+    if len(text) > 450 or headings:
+        size += " scroll read" if headings else " scroll"
+    # On a phone, a tap on one of the help numbers calls it
+    note = re.sub(r"\b(14416|112|1930)\b", r'<a href="tel:\1">\1</a>', escape(note))
+    note = note.replace("cybercrime.gov.in", '<a href="https://cybercrime.gov.in" target="_blank">'
+                        "cybercrime.gov.in</a>")
+    middle.html(f'<p class="note">{note}</p>'
                 f'<div class="line {size}" tabindex="0"><p>{words}</p>{more}</div>')
 
 
 def show_coach(note=""):
-    show_line(s.line, note, always=not s.audio or s.stage == "care")
+    # In everyday help and on the schedule there is something to read, so the words always show
+    show_line(s.line, note, always=not s.audio or s.stage in ("care", "everyday", "part", "day"),
+              headings=bool(s.get("result")) and s.get("kind") in ("explain", "cook"))
     if s.audio:
         replay.audio(s.audio, format="audio/wav", autoplay=True)
 
@@ -387,6 +452,7 @@ def finish(finished, points=store.FINISH_POINTS):
     reward = None
     if finished:
         reward = give_points(points, "You finished the whole task.")
+        store.change_todos(remove=[s.get("from_list")])  # if it came from their to-do list
     forget_task()
     if reward:
         s.reward = reward
@@ -395,8 +461,585 @@ def finish(finished, points=store.FINISH_POINTS):
 
 def forget_task():
     for key in list(s.keys()):
-        if key not in ("coach_language", "visitor", "my_voice"):  # keep these for the next task
+        if key not in ("coach_language", "visitor", "my_voice", "language", "looked"):  # keep for the next task
             del s[key]
+
+
+def my_language():
+    """The name of the language they are using, for the lines that we write ourselves."""
+    names = {code: name for name, code in voice.LANGUAGES.items()}
+    return chosen or names.get(s.get("language"), "English")
+
+
+# Our own lines are always the same. So they are translated and spoken once, and then kept: the next
+# time they are free and instant. Nothing that a person said is ever kept here.
+@st.cache_data(max_entries=500, show_spinner=False)
+def translate_once(text, name, under=""):
+    return everyday.in_language(text, name, under=under)
+
+
+@st.cache_data(max_entries=300, show_spinner=False)
+def speak_once(text, name):
+    return voice.speak(text, voice.LANGUAGES[name])
+
+
+def own_words(text, under=""):
+    """One of our own lines, in the language they are using. under is what comes under a heading."""
+    if my_language() == "English" or (budget.used_up() and not voice.MOCK):
+        return text
+    try:
+        return translate_once(text, my_language(), under)
+    except Exception as error:
+        print("Translation failed, using English:", error)
+        return text
+
+
+def say_ready(text):
+    """Say one of our own lines."""
+    text = own_words(text)
+    if voice.MOCK or budget.used_up() or "my_voice" in s:
+        coach_says(text)
+        return
+    s.line, s.line_language = text, chosen
+    try:
+        s.audio = speak_once(text, my_language())
+    except Exception as error:
+        print("Speech failed, showing text only:", error)
+        s.audio = None
+
+
+def help_out(said):
+    """Do the everyday job they picked. If there is already an answer, change that one."""
+    s.note = ""
+    if s.get("so_far") and not s.get("result"):
+        said = f"{s.so_far}\n{said}"  # "tomorrow at 5" needs the words that came before it
+    s.so_far = "" if said == everyday.PHOTO_ONLY else said
+    # None means the same mix of languages that they used
+    language = chosen or (my_language() if my_language() != "English" else None)
+    helper = {"message": help_write, "explain": help_read, "todo": help_list,
+              "remind": help_remember, "cook": help_cook}[s.kind]
+    helper(said, s.get("reference", ""), s.get("result", ""), language)
+
+
+def is_dangerous(paper, language):
+    """If someone sent them a scam, a threat or a cry for help, warn them in fixed words.
+    Returns True if we did, and then there is no answer to work on."""
+    found = everyday.look_over(paper)
+    s.unsure = found is None
+    if found not in everyday.WARNINGS or found == s.get("warned"):
+        return False
+    text, s.note = everyday.WARNINGS[found]
+    say_ready(text)
+    if found != "scam":
+        s.warned = found  # after this warning we may help, such as with a kind reply
+        return True
+    try:
+        s.line = f"{s.line}\n{everyday.scam_signs(paper, language)}".strip()
+    except Exception as error:
+        print("Could not say what gives the scam away:", error)
+    return True
+
+
+def to_the_coach(said):
+    """Schoolwork is not a chore. The coach helps them start it, and never does it for them."""
+    file, language = s.get("reference"), s.get("language", "en-IN")
+    forget_task()
+    if file:
+        s.reference, s.reference_name = file, "your file"
+    if said == everyday.PHOTO_ONLY:
+        said = "The schoolwork in my photo"
+    s.stage, s.coach_only, s.pending = "task", True, ("task", said, language)
+    s.reward = "That's schoolwork, so let's start it together."
+    st.rerun()
+
+
+def help_write(said, chat, before, language):
+    if not before:
+        if everyday.is_schoolwork(said):
+            to_the_coach(said)
+        if chat and is_dangerous(chat, language):
+            return
+        if said == everyday.PHOTO_ONLY or not everyday.says_what(said):
+            say_ready("What should I answer?" if chat else "What should it say?")
+            s.note = chat.splitlines()[-1][:120] if chat else ""  # shows that we read it well
+            return
+    s.result = everyday.write_message(said, chat, before)
+    s.edits = s.get("edits", 0) + 1  # a new key, so that the box shows the new text
+    say_ready("Read it, then send it.")
+
+
+def help_read(said, file, before, language):
+    if before:  # they ask something about what we explained
+        answer = (everyday.say_more(said, s.paper, before, language) if s.paper
+                  else everyday.explain_word(f"{before}\n{said}", language))
+        if answer:
+            coach_says(answer, spoken=coach.main_point(answer))
+        else:
+            say_ready("It doesn't say. Ask the people who sent it.")
+        return
+    sent = "paper" if file else everyday.what_they_sent(said)
+    if sent == "missing":
+        say_ready("Show it to me. Take a photo, or paste the words.")
+        return
+    if sent == "question":
+        if everyday.is_schoolwork(said):
+            to_the_coach(said)
+        s.paper, s.result = None, everyday.explain_word(said, language)
+        coach_says(s.result)
+        return
+    paper = everyday.in_plain_words(file or said)
+    if everyday.is_schoolwork(paper):
+        to_the_coach(said)
+    if is_dangerous(paper, language):
+        return
+    if s.unsure:
+        say_ready(everyday.UNSURE)
+        s.line = f"{s.line}\n{everyday.what_it_wants(paper, language)}".strip()
+        return
+    kind = everyday.kind_of_paper(paper)
+    question = said if file and said != everyday.PHOTO_ONLY else ""
+    first, rest = everyday.explain(question, paper, kind, language)
+    if not first:
+        say_ready("I'm not sure I read that right. Try a clearer photo, close up and in good light.")
+        return
+    _, _, headings, note = everyday.PAPERS[kind]
+    s.result = "\n".join([first, *(f"{own_words(name, headings[name])}: {words}" for name, words in rest),
+                          *([own_words(note)] if note else [])])
+    s.paper, s.paper_kind = paper, kind
+    coach_says(s.result, spoken=coach.main_point(first))
+
+
+def help_list(said, photo, before, language):
+    new, done = everyday.sort_out(said, photo, store.load_todos(), language)
+    store.change_todos(add=new, remove=done)
+    s.so_far = ""  # it is on the list now, so don't add it again
+    s.pop("reference", None)
+    for thing in done:
+        s.reward = reward_chore(thing)
+    say_ready("It's on your list. Which one shall we start?" if new
+              else "Well done! That's off your list." if done
+              else "Tell me everything that's on your mind, in any order.")
+
+
+def help_remember(said, file, before, language):
+    if file and not before and is_dangerous(file, language):
+        return
+    found = everyday.find_reminders(everyday.in_plain_words(said), everyday.in_plain_words(file),
+                                    before, language)
+    if not found:
+        say_ready("I didn't get that change. Say it another way?" if before
+                  else "On which day should I remind you?")
+        return
+    s.reminders, s.result = found, everyday.as_lines(found)
+    if len(found) > 1:
+        say_ready("Check the days, then add them to your calendar.")
+        return
+    line, name = f"{everyday.in_words(*found[0])}. Is that right?", my_language()
+    coach_says(line if name == "English"
+               else everyday.in_language(line, name, must_have=str(found[0][0].day)))
+
+
+def help_cook(said, food, before, language):
+    if not before and not food and not everyday.names_food(said):
+        say_ready("What food do you have? Tell me, or take a photo.")
+        return
+    meal, shopping = everyday.plan_meal(said, food, before, language)
+    if not meal:
+        say_ready("I couldn't find a meal that is safe for you. Tell me again what you have.")
+        return
+    s.shopping = shopping
+    s.result = meal + ("\nSHOPPING\n" + "\n".join(shopping) if shopping else "")
+    coach_says(meal, spoken=coach.main_point(meal))
+
+
+def reward_chore(what):
+    """A finished chore makes the star grow older too, like one step of a plan."""
+    s.position = store.save_session(what, "", None, what)
+    store.finish_session(s.position, what, True)
+    return give_points(store.STEP_POINTS, "Done.")
+
+
+def plain_button(place, label, **more):
+    """Most of our buttons are plain words that share a row."""
+    return place.button(label, type="tertiary", width="stretch", **more)
+
+
+def show_todos():
+    """The to-do list. Each thing can be ticked off, or started with the coach."""
+    with st.container(key="todos"):
+        for number, thing in enumerate(store.load_todos()):
+            done, name, start = st.columns([1, 6, 2], vertical_alignment="center")
+            if plain_button(done, "Done", icon=":material/check_circle:", key=f"done_{number}_{thing}"):
+                store.change_todos(remove=[thing])
+                s.reward = reward_chore(thing)
+                st.rerun()
+            name.html(f'<p class="thing">{escape(thing)}</p>')
+            if plain_button(start, "Start", key=f"start_{number}_{thing}"):
+                language = s.get("language", "en-IN")
+                forget_task()
+                s.stage, s.pending = "task", ("task", thing, language)
+                s.from_list = thing  # so that it can be ticked off when they finish it
+                st.rerun()
+
+
+def show_reminders():
+    """Each reminder, and the buttons that put it in their calendar. We can't do that ourselves, but
+    then we also never need their password."""
+    links = [everyday.google_link(*reminder) for reminder in s.reminders]
+    if len(links) > 1:  # with only one, the coach has just said it
+        with st.container(key="reminders"):
+            for link, (when, repeat, what) in zip(links, s.reminders):
+                often = "" if repeat == "once" else f" · {everyday.OFTEN[repeat]}"
+                st.html(f'<a class="thing" href="{escape(link)}" target="_blank"><b>{escape(what)}</b><br>'
+                        f'{when:%a} {when.day} {when:%b}, {everyday.clock(when)}{often}<i>Add</i></a>')
+    # An iPhone opens a calendar file straight away. Other phones do better with Google Calendar
+    file = {"data": everyday.calendar_file(s.reminders), "file_name": "reminders.ics",
+            "mime": "text/calendar", "on_click": "ignore", "width": "stretch"}
+    if re.search("iPhone|iPad|Macintosh", st.context.headers.get("User-Agent", "")):
+        st.download_button("Add to my calendar", icon=":material/event:", **file)
+        if len(links) == 1:
+            st.link_button("Google Calendar", links[0], type="tertiary", width="stretch")
+    else:
+        if len(links) == 1:
+            st.link_button("Add to Google Calendar", links[0], icon=":material/event:", width="stretch")
+        st.download_button("Use another calendar", type="tertiary", **file)
+
+
+def show_result():
+    """What they can do with the answer: send it, save it or buy what is missing."""
+    if s.kind == "message":
+        with st.container(key="message"):
+            s.result = st.text_area("Your message", s.result, height="content", key=f"message_{s.edits}",
+                                    label_visibility="collapsed")
+        phone.send_buttons("send_message", box=".st-key-message textarea",
+                           email=s.result.startswith("Subject:"))
+    elif s.kind == "remind":
+        show_reminders()
+    elif s.kind == "cook" and s.shopping:
+        st.html(f'<p class="thing">To buy: {escape(", ".join(s.shopping))}</p>')
+        add, send = st.columns(2, vertical_alignment="center")
+        if plain_button(add, "Add to my list"):
+            store.change_todos(add=[f"Buy: {', '.join(s.shopping)}"])
+            st.toast("Added to your to-do list.", icon=":material/check:")
+        with send:
+            phone.send_buttons("send_shopping", text="\n".join(s.shopping), short=True)
+    elif s.kind == "explain" and s.paper:
+        remind, write = st.columns(2)
+        if s.paper_kind in ("pay", "act") and plain_button(remind, "Remind me", icon=":material/notifications:"):
+            go_on("remind")
+        if s.paper_kind != "medicine" and plain_button(write, "Write to them", icon=":material/chat:"):
+            go_on("message")
+
+
+def go_on(kind):
+    """From a paper that we explained, straight on to a reminder or a message about it."""
+    paper, language = s.paper, s.get("language", "en-IN")
+    forget_task()
+    s.stage, s.kind, s.reference = "everyday", kind, paper
+    if kind == "remind":
+        s.pending = ("everyday", everyday.PHOTO_ONLY, language)
+    else:
+        with st.spinner("Thinking..."):
+            say_ready("What do you want to tell them?")
+    st.rerun()
+
+
+def offer_to_do_it():
+    """Some tasks, such as a message they dread, are quicker to do than to plan."""
+    if s.get("chore") and st.button(everyday.OFFERS[s.chore], icon=":material/bolt:", width="stretch"):
+        kind, task, language = s.chore, s.task, s.language
+        keep = {key: s[key] for key in ("reference", "from_list") if key in s}
+        forget_task()
+        s.stage, s.kind, s.pending = "everyday", kind, ("everyday", task, language)
+        s.update(keep)
+        st.rerun()
+
+
+def fix(problem):
+    """Go about solving it: split it up, make the first part, and put the rest in their days."""
+    reference = s.get("reference", "")
+    schedule, tomorrow = store.load_schedule(), None
+    if coach.is_unwell(problem):  # then nothing starts today
+        tomorrow = store.now().replace(hour=fixer.DAY_STARTS, minute=0) + timedelta(days=1)
+    parts, free, busy = fixer.split_up(problem, reference)
+    new = fixer.make_schedule(parts, free, busy, schedule, start=tomorrow)
+    group = new[0]["id"]
+    # The first thing that we can make is made now, wherever it is in the schedule
+    first = next((part for part in new if part["kind"] in ("message", "call", "make")), new[0])
+    first["starter"] = fixer.do_it(first, reference, language=my_wish())
+    for part in new:
+        part["group"], part["from_list"] = group, s.get("from_list")
+    store.save_schedule(sorted(schedule + new, key=lambda part: part["start"]))
+    late = any(part["late"] for part in new)
+    if tomorrow:
+        say_ready("Rest first. I've moved everything to tomorrow or later, so nothing is waiting for you today.")
+    elif not first["starter"]:
+        say_ready("I've planned it all for you. Put it in your calendar, and it will remind you.")
+    elif first["kind"] == "message":
+        say_ready("I wrote it for you." if len(new) == 1 else "I wrote the message, and planned the rest.")
+    elif first["kind"] == "call":
+        say_ready("Here is what to say on the phone." if len(new) == 1
+                  else "Here is what to say on the phone. The rest is planned.")
+    else:
+        say_ready("I've made a start for you, and planned the rest.")
+    s.note = "Not everything fits before it is due" if late else ""
+    s.part, s.stage = first["id"], "part" if first["starter"] and not tomorrow else "day"
+
+
+def my_wish():
+    """The language for what we write, or None for the same mix that they used."""
+    return chosen or (my_language() if my_language() != "English" else None)
+
+
+def when_words(part):
+    """Today 6:00 PM, tomorrow 9:00 AM, or Fri 1 Jan 9:00 AM."""
+    start = datetime.fromisoformat(part["start"])
+    days = (start.date() - store.now().date()).days
+    day = {0: "Today", 1: "Tomorrow"}.get(days, f"{start:%a} {start.day} {start:%b}")
+    return f"{day} {everyday.clock(start)}"
+
+
+def finish_part(part):
+    """It is done, so take it off the schedule and make the star older."""
+    schedule = [other for other in store.load_schedule() if other["id"] != part["id"]]
+    store.save_schedule(schedule)
+    reward = reward_chore(part["what"])
+    if not any(other.get("group") == part.get("group") for other in schedule):
+        reward = give_points(store.FINISH_POINTS, "That problem is solved.")
+        store.change_todos(remove=[part.get("from_list")])
+    s.reward = reward
+    return schedule
+
+
+def open_part(part):
+    """Show one part. If we can make it, it is made now."""
+    if not part["starter"] and part["kind"] in ("message", "call", "make"):
+        part["starter"] = fixer.do_it(part, language=my_wish())
+        update_part(part)
+    s.part, s.stage, s.note, s.helping = part["id"], "part", "", False
+    s.edits = s.get("edits", 0) + 1
+    say_ready("I've made a start for you." if part["starter"] else "I'm keeping time. Go ahead.")
+
+
+def update_part(part):
+    store.save_schedule([part if other["id"] == part["id"] else other for other in store.load_schedule()])
+
+
+def after_part(schedule):
+    """Where to go when a part is done or moved."""
+    s.pop("ends_at", None)
+    s.pop("part", None)
+    s.note, s.helping = "", False
+    if schedule:
+        s.stage = "day"
+    else:
+        keep = s.get("reward")
+        forget_task()
+        s.reward = keep
+
+
+def part_page():
+    """One part: what we made for it, a clock if they want one, and done or later."""
+    part = next((part for part in store.load_schedule() if part["id"] == s.get("part")), None)
+    if not part:
+        s.stage = "day"
+        st.rerun()
+    show_coach(s.get("note") or when_words(part) + ("" if part["starter"] else f" · {part['what']}"))
+    with st.container(key="answer"):
+        if s.get("helping"):  # the help needs the room, so what we made waits
+            if plain_button(st, "Back to it", icon=":material/arrow_back:"):
+                s.helping = False
+                say_ready("Take your time.")
+                st.rerun()
+        elif part["starter"]:
+            with st.container(key="starter"):
+                text = st.text_area("Made for you", part["starter"], height="content",
+                                    key=f"starter_{part['id']}_{s.get('edits', 0)}", label_visibility="collapsed")
+            if text != part["starter"]:
+                part["starter"] = text
+                update_part(part)
+            if part["kind"] != "call" and "ends_at" not in s:
+                phone.send_buttons("send_part", box=".st-key-starter textarea",
+                                   email=text.startswith("Subject:"))
+        if "ends_at" in s:
+            gone = part["minutes"] * 60 - (s.ends_at - time.time())
+            st.html(f'<i class="fuse" style="animation-duration:{part["minutes"] * 60}s;'
+                    f'animation-delay:-{gone:.1f}s"></i>')
+            show_clock()
+        done, later, more = st.columns(3)
+        if plain_button(done, "Done", icon=":material/check:"):
+            after_part(finish_part(part))
+            say_ready("One less to worry about.")
+            st.rerun()
+        if plain_button(later, "Later", icon=":material/schedule:"):
+            put_off(part)
+            st.rerun()
+        if "ends_at" not in s:
+            if plain_button(more, "Start", icon=":material/timer:"):
+                s.ends_at = time.time() + (part["minutes"] * 60 if TIMER_SECONDS >= 300 else TIMER_SECONDS)
+                st.rerun()
+        elif plain_button(more, "Stop"):
+            del s.ends_at
+            st.rerun()
+    answer = get_answer("Want a change? Stuck?")
+    if answer:
+        with st.spinner("Working on it..."):
+            said, s.language = answer
+            wish = fixer.what_now(said)
+            if wish == "done":
+                after_part(finish_part(part))
+                say_ready("One less to worry about.")
+            elif wish == "later":
+                put_off(part)
+            elif wish == "problem":
+                forget_task()
+                fix(said)
+            elif part["starter"] and wish == "change":
+                part["starter"] = fixer.do_it(part, so_far=part["starter"], wish=said, language=my_wish())
+                update_part(part)
+                s.edits = s.get("edits", 0) + 1
+                say_ready("I've changed it.")
+            else:  # a question about the work, so help with that
+                help_with = coach.solve(part["about"] or part["what"], "", part["what"], f"Me: {said}\n",
+                                        language=chosen, work=part["starter"])
+                coach_says(help_with, spoken=coach.main_point(help_with))
+                s.helping = True
+        next_page()
+    left, right = st.columns(2)
+    if plain_button(left, "My day", icon=":material/calendar_today:"):
+        s.stage, s.note, s.line, s.audio, s.helping = "day", "", None, None, False
+        s.pop("ends_at", None)
+        st.rerun()
+    if plain_button(right, "Coach me instead"):
+        about = part["about"] or part["what"]
+        language = s.get("language", "en-IN")
+        forget_task()
+        s.stage, s.want_coach, s.pending = "task", True, ("task", about, language)
+        st.rerun()
+
+
+@st.fragment(run_every=1)
+def show_clock():
+    left = max(0, int(s.get("ends_at", 0) - time.time()))
+    st.metric("Time left", f"{left // 60}:{left % 60:02d}", label_visibility="collapsed")
+    if left == 0 and "ends_at" in s:
+        del s.ends_at
+        say_ready("Time's up. Is it done, or shall I find you another time?")
+        st.rerun()
+
+
+def put_off(part):
+    """No scolding: it gets a new time. After three times it also gets shorter."""
+    schedule, moved = fixer.move(part, store.load_schedule())
+    store.save_schedule(schedule)
+    s.reward = f"Moved to {when_words(moved)}"
+    after_part(schedule)
+    say_ready("It kept getting in the way, so I made it shorter and moved it." if moved["moved"] >= 3
+              else "No problem. I've found it another time.")
+
+
+def day_page():
+    """Their schedule. They can tick things off, start one, or just say what should be different."""
+    schedule = store.load_schedule()
+    if s.get("line"):
+        show_coach(s.get("note", ""))
+    else:
+        show_line("Here is your day." if schedule else "Nothing planned. Tell me what you need sorted.")
+    with st.container(key="answer"):
+        if schedule:
+            with st.container(key="todos"):
+                for part in schedule:
+                    done, name, start = st.columns([1, 6, 2], vertical_alignment="center")
+                    if plain_button(done, "Done", icon=":material/check_circle:", key=f"did_{part['id']}"):
+                        finish_part(part)
+                        st.rerun()
+                    late = " · late" if part["late"] else ""
+                    name.html(f'<p class="thing plan-part"><b>{escape(part["what"])}</b>{when_words(part)} · '
+                              f'{part["minutes"]} min{late}</p>')
+                    if plain_button(start, "Open" if part["kind"] == "fixed" or part["starter"] else "Start",
+                                    key=f"go_{part['id']}"):
+                        with st.spinner("Working on it..."):
+                            open_part(part)
+                        st.rerun()
+            events = [(datetime.fromisoformat(part["start"]), "once", part["what"]) for part in schedule]
+            st.download_button("Remind me of all this", everyday.calendar_file(
+                events, [part["minutes"] for part in schedule], [part["id"] for part in schedule]),
+                "my-day.ics", "text/calendar", icon=":material/notifications:", on_click="ignore",
+                width="stretch")
+    answer = get_answer("Not tonight? Tell me" if schedule else "Or type it here")
+    if answer:
+        with st.spinner("Working on it..."):
+            said, s.language = answer
+            s.note = ""
+            wish = fixer.what_now(said) if schedule else "problem"
+            finished = [part for part in schedule if everyday.is_done(said, part["what"])] if wish == "done" else []
+            if finished:
+                for part in finished:
+                    finish_part(part)
+                say_ready("One less to worry about.")
+            elif wish == "problem":
+                if fixer.names_problem(said):
+                    fix(said)
+                else:
+                    say_ready("I'm here. Tell me one thing that you need sorted.")
+            else:
+                store.save_schedule(fixer.change("not today" if wish == "later" else said, schedule))
+                say_ready("I've changed your plan. Have a look.")
+        next_page()
+    if plain_button(st, "Back"):
+        forget_task()
+        st.rerun()
+
+
+def everyday_page():
+    """Help with a chore. They pick one, then say it or show it, and then the answer is here."""
+    kind, result = s.get("kind"), s.get("result")
+    _, _, question, photo, change = everyday.KINDS[kind] if kind else (
+        "", "", "What can I do for you?", "", "")
+    if s.get("line"):
+        show_coach(s.get("note", ""))
+    else:
+        show_line(question, note=everyday.PRIVACY if kind in ("explain", "remind") else "")
+    with st.container(key="answer"):  # above the box for typing, which belongs near your thumb
+        if not kind:
+            with st.container(key="kinds"):
+                for name, (label, icon, *_) in everyday.KINDS.items():
+                    if plain_button(st, label, icon=f":material/{icon}:"):
+                        s.kind, s.line, s.audio = name, None, None
+                        st.rerun()
+                if plain_button(st, "Back", icon=":material/arrow_back:"):
+                    forget_task()
+                    st.rerun()
+        elif kind == "todo":
+            show_todos()
+        elif result:
+            show_result()
+    answered = result or (kind == "todo" and store.load_todos())
+    hint = change if answered else "Or type or paste it here" if kind else "Or just tell me"
+    # After a warning there is nothing to take a photo of, and one message to answer is enough
+    no_photo = answered or s.get("note") or (kind == "message" and "reference" in s)
+    answer = get_answer(hint, None if no_photo else photo)
+    if answer:
+        with st.spinner("Working on it..."):
+            said, s.language = answer
+            s.kind = kind or everyday.which_kind(said)
+            if s.kind:
+                help_out(said)
+            else:
+                say_ready("I'm not sure which one you need. Pick one.")
+        next_page()
+    if kind:
+        back, done = st.columns(2) if result else (st, None)
+        if plain_button(back, "Back"):
+            forget_task()
+            s.stage = "task" if kind == "todo" else "everyday"
+            st.rerun()
+        if result and plain_button(done, "Done, thanks"):
+            reward = reward_chore(everyday.KINDS[kind][0])
+            store.change_todos(remove=[s.get("from_list")])
+            forget_task()
+            s.reward = reward
+            st.rerun()
 
 
 def show_care(language):
@@ -435,11 +1078,29 @@ with st.container(key="panel"):
                 switch_language()
 
         if s.stage == "task":
-            show_line("What are you avoiding right now?")
+            show_line("What do you need sorted?" if FIXER else "What are you avoiding right now?")
             answer = get_answer()
             if answer:
                 with st.spinner("Thinking..."):
                     s.task, s.language = answer
+                    # "Remind me to pay the rent" is a request, and not something they are avoiding
+                    coaching = s.get("want_coach") or not FIXER
+                    kind = (None if s.get("coach_only") or s.get("from_list") or s.get("want_coach")
+                            else everyday.asked_for(s.task))
+                    if kind and (kind != "todo" or coaching):
+                        s.kind = kind
+                        help_out(s.task)
+                        s.stage = "everyday"
+                        next_page()
+                    if not coaching and ("reference" in s or fixer.names_problem(s.task)):
+                        fix(s.task)
+                        next_page()
+                    if not coaching:
+                        s.pending = None
+                        say_ready("I'm here. Tell me one thing that you need sorted.")
+                        s.stage = "day"
+                        next_page()
+                    s.chore = None if s.get("coach_only") else everyday.can_do(s.task)
                     named_task = "reference" in s or coach.is_task(s.task)
                     reason = coach.find_reason(s.task) if named_task else ""
                     if reason:  # they already said why, so don't ask
@@ -453,12 +1114,35 @@ with st.container(key="panel"):
                 s.pending = None
                 st.info("Hi! Tell me one thing you've been putting off, big or small, and I'll "
                         "help you start it.")
+            planned = len(store.load_schedule())
+            if planned and st.button(f"My day ({planned})", icon=":material/calendar_today:", width="stretch"):
+                s.stage = "day"
+                st.rerun()
+            todos = len(store.load_todos())
+            chores, mine = st.columns(2) if todos else (st, None)
+            if chores.button("Everyday help", icon=":material/apps:", type="tertiary",
+                             width="stretch"):
+                s.stage = "everyday"
+                st.rerun()
+            if mine and mine.button(f"My list ({todos})", icon=":material/checklist:",
+                                    type="tertiary", width="stretch"):
+                s.stage, s.kind = "everyday", "todo"
+                st.rerun()
             if st.button("Change the coach's voice" if "my_voice" in s
                          else "Hear the coach in your own voice", icon=":material/graphic_eq:",
                          type="tertiary", width="stretch"):
                 s.word = random.choice(voice.WORDS)
                 s.stage = "voice"
                 st.rerun()
+
+        elif s.stage == "part":
+            part_page()
+
+        elif s.stage == "day":
+            day_page()
+
+        elif s.stage == "everyday":
+            everyday_page()
 
         elif s.stage == "voice":
             if s.get("line"):  # they have recorded it, so let them hear themselves
@@ -489,6 +1173,7 @@ with st.container(key="panel"):
         elif s.stage == "blocker":
             answer = get_answer()
             show_coach(note=f"Using {s.reference_name}" if "reference" in s else "")
+            offer_to_do_it()
             if answer:
                 with st.spinner("Thinking..."):
                     reason, s.language = answer
@@ -612,7 +1297,7 @@ with st.container(key="panel"):
                     coach_says(coach.ask_progress(s.task, s.step, s.strictness,
                                                   chosen))
             show_coach(note=f"Your step was: {s.plan[s.at]}")
-            answer = get_answer()
+            answer = get_answer("Or type, or show a photo")
             done, no, stop = st.columns(3)
             if done.button("I finished it all!", type="tertiary", width="stretch"):
                 finish(True)

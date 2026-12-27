@@ -9,7 +9,9 @@
 
 /* The coach's words, just above the controls. trip.html says where the controls begin */
 .st-key-coach {
-  position: fixed; z-index: 2; bottom: calc(100vh - var(--panel-top, 70vh) + 6px); left: 50%; transform: translateX(-50%);
+  position: fixed; z-index: 2; bottom: calc(100vh - var(--panel-top, 70vh) + 6px); left: 50%;
+  bottom: calc(100dvh - var(--panel-top, 70vh) + 6px);  /* on a phone, 100vh is too much when its address bar shows */
+  transform: translateX(-50%);
   width: min(max(800px, 56vw), 100vw) !important; padding: 0 24px; gap: 8px;
   pointer-events: none;
 }
@@ -24,10 +26,16 @@
   pointer-events: auto; text-align: left; text-wrap: pretty; outline: none;
   scrollbar-width: thin; scrollbar-color: #7d8b96 transparent;
   mask-image: linear-gradient(#000 calc(100% - 1.6em), transparent); }
+/* An explanation or a recipe is there to be read, so it gets all the room above the controls */
+.line.read { max-height: max(9em, calc(var(--panel-top, 60vh) - 190px)); font-size: clamp(1rem, 1.25vw, 1.25rem);
+  width: min(528px, calc(100vw - 64px)); margin: 0 auto; }
+.line.read .more { margin-top: .8em; font-size: .94em; color: #c3cdd5; }
+.line.read b { display: block; font-size: .84em; font-weight: 600; letter-spacing: .03em; color: #e6ebee; }
 .line span { display: inline-block; animation: float-in .7s ease-out both; }
 .note { font-size: .8rem; color: #93a1ac; animation: float-in .7s both; margin-bottom: 10px;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .note:empty { display: none; }
+.note a { pointer-events: auto; color: #fff; text-decoration: underline; padding: 14px 4px; }
 /* The old words drift away while the coach is thinking */
 .stApp:has([data-testid="stSpinner"]) :is(.line, .note) { opacity: 0; transform: translateY(-30px); transition-delay: 0s; }
 [data-testid="stSpinner"] { position: absolute; opacity: 0; }  /* the star in trip.html shows "thinking" instead */
@@ -78,14 +86,47 @@
 .st-key-panel :is(.stButton, .stPopover) button { min-height: 1.9rem; padding: 0; color: #a9b6c0; transition: color .25s; }
 .st-key-panel :is(.stButton, .stPopover) button:hover { color: #fff; }
 .st-key-panel :is(.stButton, .stPopover) button p { font-size: .86rem; letter-spacing: .02em; }
+.st-key-panel button [data-testid="stMarkdownContainer"] { display: flex; }  /* keeps the words level with their icon */
 .st-key-panel [data-testid="stHorizontalBlock"] { gap: 6px; }
 
 /* The list of steps, and the notes. Long lines line up after the tick or number */
 .plan p { margin: 0 0 .55rem; padding-left: 1.3em; text-indent: -1.3em; font-size: .85rem; line-height: 1.35; }
 
+/* Everyday help: the choices, the to-do list and the reminders. Long lists scroll */
+.st-key-answer { gap: 8px; }
+.st-key-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.st-key-panel .st-key-kinds button { min-height: 46px; padding: 0 12px; border: 1px solid #263044; border-radius: 14px; background: #090c14cc; }
+.st-key-kinds button :is(div, span) { justify-content: flex-start; }
+.st-key-panel .st-key-kinds > :last-child button { border-color: transparent; background: none; }  /* Back */
+.st-key-todos, .st-key-reminders { max-height: 30vh; overflow-y: auto; gap: 2px; scrollbar-width: thin; }
+/* The tick shows no word, but a screen reader still says "Done" */
+.st-key-todos [data-testid="stColumn"]:first-child button p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.st-key-message textarea { max-height: 26vh; }
+.plan-part b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.st-key-starter textarea { max-height: 19vh; }  /* there are more buttons under this one */
+/* The main button of a page has a thin outline, like the box for typing. The others are plain words */
+.photo, .send button, .st-key-panel :is(.stButton, .stDownloadButton, [data-testid="stLinkButton"]) [data-testid$="-secondary"] {
+  display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 46px; margin: 0;
+  border: 1px solid #56657a; border-radius: 24px; background: #090c14cc; color: #e6ebee; font: 400 .92rem Oxanium, sans-serif; cursor: pointer; transition: border-color .25s, color .25s; }
+.photo:hover, .send button:hover, .st-key-panel [data-testid$="-secondary"]:hover { border-color: #cfe0ea; color: #fff; }
+.photo b { font-weight: 400; }
+.photo .icon { font: 24px/1 "Material Symbols Rounded"; }
+.photo input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.photo:focus-within { outline: 1px solid #8fa1ae; outline-offset: 3px; }
+.photo:has(input:disabled) { opacity: .6; cursor: default; }
+.send { display: flex; gap: 8px; }
+.send button:not(:first-child) { border-color: transparent; background: none; color: #a9b6c0; }
+.thing { margin: 0; font-size: .9rem; line-height: 1.35; overflow-wrap: anywhere; }
+.thing b { font-weight: 500; }
+a.thing { display: block; position: relative; padding: 8px 52px 8px 0; color: #a9b6c0; text-decoration: none; }
+a.thing b { color: #e6ebee; }
+a.thing i { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-style: normal; color: #cfe0ea; text-decoration: underline; }
+.st-key-panel [data-testid="stLinkButton"] a, .st-key-panel .stDownloadButton button { min-height: 1.9rem; padding: 0; color: #a9b6c0; }
+.st-key-panel :is([data-testid="stLinkButton"] a, .stDownloadButton button) p { font-size: .86rem; }
+
 /* Saying a draft out loud: the recorder, the text and the Copy button */
 .st-key-panel [data-testid="stAudioInput"] > div { background: #111520; }
-.st-key-panel textarea { font-size: .9rem; line-height: 1.45; }
+.st-key-panel textarea { font-size: .95rem; line-height: 1.45; }
 .copy { width: 100%; min-height: 1.9rem; padding: 0; border: 0; background: none; color: inherit;
   font: inherit; font-size: .86rem; cursor: pointer; transition: color .25s; }
 .copy:hover { color: #fff; }
@@ -119,7 +160,8 @@
 }
 
 @media (max-width: 620px) {  /* phones */
-  .line.scroll { max-height: 13em; }  /* fewer words fit on each line, so normal replies are taller */
+  .line.scroll:not(.read) { max-height: 13em; }  /* fewer words fit on each line, so normal replies are taller */
+  .st-key-panel textarea { font-size: 16px; }  /* an iPhone zooms in on anything smaller */
   .st-key-panel { bottom: 112px; }  /* these three make room for Streamlit's badges */
   .st-key-language, .st-key-replay { bottom: 54px; }
   .practice { top: auto; bottom: 12px; left: 16px; right: auto; margin: 0; max-width: 56vw;
@@ -128,5 +170,7 @@
   .st-key-panel :is(.stButton, .stPopover) button, .copy { min-height: 44px; }
   .st-key-panel [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; }
   .st-key-panel [data-testid="stColumn"] { min-width: 0; flex: 1 1 0; }
+  .st-key-todos [data-testid="stColumn"]:nth-child(2) { flex: 5 1 0; }
+  .st-key-panel :is([data-testid="stLinkButton"] a, .stDownloadButton button) { min-height: 44px; }
   .st-key-panel [data-testid="stColumn"] :is(.stButton, .stPopover) button p { font-size: .82rem; line-height: 1.2; }
 }

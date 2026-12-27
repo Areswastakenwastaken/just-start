@@ -79,6 +79,32 @@ def describe(photo, step=""):
     return "" if "WRITING" in kind.upper() else f"A photo. What it shows: {words.strip() or kind}"
 
 
+def list_food(photo):
+    """The food in a photo of a fridge, shelf or table. Returns "" for a page of writing."""
+    if MOCK:
+        return "A photo of a fridge. It shows: four eggs, an onion, cooked rice."
+    kind, _, words = ask_about(photo, (
+        "The first line of your reply is one word: WRITING if this is a page of sentences to read, "
+        "or PICTURE for anything else. After that, list every food you can clearly see, with a "
+        "rough amount. Leave out anything you are not sure about, and never guess what is inside "
+        "closed boxes. If food looks spoiled, say so.")).partition("\n")
+    return "" if "WRITING" in kind.upper() else f"A photo of their food. It shows: {words.strip() or kind}"
+
+
+def read_chat(photo):
+    """The messages in a photo of a chat, with who wrote each one. Document AI can read the words, but
+    not whose they are. Returns "" for anything else."""
+    if MOCK:
+        return "Them: Are you free tomorrow at 5?"
+    kind, _, words = ask_about(photo, (
+        "The first line of your reply is one word: CHAT if this is a screen of messages between people, "
+        "or OTHER for anything else. After that, copy every message word for word in its own language, "
+        "oldest first, each on its own line. The messages on the right were written by the owner of the "
+        "phone, so start those with Me: and start the ones on the left with the sender's name, or with "
+        "Them: if you can't see a name. Leave out times, buttons and the name of the app.")).partition("\n")
+    return words.strip() if "CHAT" in kind.upper() else ""
+
+
 def check(photo, task, step, language=None):
     """What is wrong or still to do in a photo of their work. Returns notes, one per line."""
     if MOCK:

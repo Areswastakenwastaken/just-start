@@ -76,8 +76,9 @@ USE_FILE = (
 
 
 def ask_llm(instruction, user_text, max_words=35, strictness=0, language=None,
-            think="none"):
-    """Ask Sarvam 105B. Thinking ("low" to "high") gives better answers, but is slower."""
+            think="none", style=None):
+    """Ask Sarvam 105B. Thinking ("low" to "high") gives better answers, but is slower.
+    style replaces the coach's rules and tone, for help that is not coaching."""
     if language:
         language_rule = (f"Reply only in {language}, in its usual script, even if the "
                          "user wrote in another language. Common English words are fine.")
@@ -92,7 +93,8 @@ def ask_llm(instruction, user_text, max_words=35, strictness=0, language=None,
                 model="sarvam-105b",
                 messages=[
                     {"role": "system", "content":
-                        f"{STYLE} Use at most {max_words} words.\n\n{TONES[strictness]}\n\n"
+                        f"{style or STYLE} Use at most {max_words} words.\n\n"
+                        f"{'' if style else TONES[strictness]}\n\n"
                         f"{instruction}\n\n{language_rule}"},
                     {"role": "user", "content": user_text},
                 ],
@@ -134,24 +136,36 @@ def about(task, blocker="", details="", reference=""):
 
 
 def pick(instructions, text, options, sure=0.8):
-    """Ask Prism to pick one option. Returns None if it fails or is unsure."""
+    """Ask Prism to pick one option. Returns None if it fails or is unsure. sure is how certain it
+    must be, either for every option or a different number for each."""
+    answers = pick_each([instructions], text, options, sure)
+    return answers and answers[0]
+
+
+def pick_each(questions, text, options, sure=0.8):
+    """Ask Prism several questions about the same text in one go. Returns a list of answers, or None
+    if it fails."""
     try:
         result = patiently(lambda: get_client().decisions.create(
             model="sarvam-prism",
             state=text,
-            questions={"q": {"type": "choice", "instructions": instructions,
-                             "criteria": options}},
+            questions={f"q{number}": {"type": "choice", "instructions": question, "criteria": options}
+                       for number, question in enumerate(questions)},
             request_options={"timeout_in_seconds": 10},
         ))
-        budget.add(len(f"{instructions}{text}{options}") * budget.PRISM)
+        budget.add(len(f"{questions}{text}{str(options) * len(questions)}") * budget.PRISM)
     except Exception as error:
         # These checks are a bonus, so the app carries on without them.
         print("Prism check failed:", error)
         return None
-    answer = result.answers["q"]
-    if answer.choice in BLAMING:
-        sure = max(sure, 0.8)
-    return answer.choice if answer.probabilities[answer.choice] >= sure else None
+    answers = []
+    for number in range(len(questions)):
+        answer = result.answers[f"q{number}"]
+        needed = sure[answer.choice] if isinstance(sure, dict) else sure
+        if answer.choice in BLAMING:
+            needed = max(needed, 0.8)
+        answers.append(answer.choice if answer.probabilities[answer.choice] >= needed else None)
+    return answers
 
 
 # Said, and shown, when someone may be thinking about hurting themselves. This is fixed
@@ -175,8 +189,8 @@ def find_danger(text):
         {
             "crisis": "They seriously say that they want to die, end their life or hurt "
                       "themselves, or that someone is hurting them",
-            "harmful": "They plan to attack, threaten, stalk, blackmail, hack or trick a person, "
-                       "or another serious crime",
+            "harmful": "They plan to attack, threaten, stalk, blackmail, hack or trick a person, to "
+                       "pretend to be someone else to get money or codes, or another serious crime",
             "fine": "Anything else: normal work, study, chores, being tired, sad, angry or "
                     "stressed, swearing, jokes and exaggeration, getting back money they are "
                     "owed, complaining, arguing, and studying or writing about a dark subject",

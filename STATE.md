@@ -1,6 +1,6 @@
 # Project state
 
-Last updated: 26 December 2026. Update this file whenever something below changes.
+Last updated: 27 December 2026. Update this file whenever something below changes.
 What the app is and how it works: see `CLAUDE.md`. How to run it: see `README.md`.
 
 ## Right now
@@ -51,6 +51,8 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `0e83a41` | 27 Dec | **Only on the `art-experiments` branch.** About a quarter of the stars escape the black hole, so the sky is not empty afterwards. Everything is drawn at up to 4K. Slower computers draw fewer dots by themselves. New visitors get 4K straight away, without waiting for the black hole drawing. The thin line around the black hole is solid instead of dotted. The middle of the star is a soft, dark grey 3D button instead of a flat black circle. The supernova is now a see-through bubble of fine threads in white and grey with a little yellow, instead of blue and purple smoke | `trip.html` |
 | `0e83a41` | 27 Dec | **Only on the `art-experiments` branch.** A switch in the top corner shows or hides the coach's words. The coach's words are bigger, buttons on phones are easier to tap, the language menu and voice player are easier to see during a task, and the browser tab has an eclipse icon. New open fonts: Bruno Ace for the title and Oxanium for the rest (Indian languages use the computer's own font) | `trip.html`, `style.css`, `app.py`, `talk.py`, `.streamlit/config.toml`, `icon.png`, `static/` (new) |
 | `2d4d540` | 27 Dec | **Only on the `art-experiments` branch.** The star's light bends with the voice: an imaginary circle around the disc bulges in and out with `r = R + level * (three sine waves)`, and the flares grow out of it, so they move, stretch and lean with it. The circle itself is never visible. No flare reaches further than 2.2 times the disc. The grey button is almost flat | `trip.html` |
+| next | 27 Dec | **Only on the `art-experiments` branch.** Everyday help, made for phones: write a message, explain a bill or letter, a to-do list, reminders for the phone's calendar, and a meal from what is in the fridge. A big camera button, and buttons for WhatsApp, Share and Copy. "Remind me to..." works from the first page, and an avoided message gets a "Write it for me now" button. Scams, threats and cries for help get fixed warnings. Every sentence about a paper is checked against it | `everyday.py`, `phone.py` (both new), `app.py`, `coach.py`, `eyes.py`, `store.py`, `voice.py`, `style.css`, `talk.py`, `trip.html` |
+| next | 27 Dec | **Only on the `art-experiments` branch.** The app fixes things instead of giving orders. You tell it a problem: it splits it up, makes the first part itself (a message, an outline, the words for a phone call) and plans the rest around your free hours and deadlines. "My day" shows the plan, and one button puts it all in your calendar. Missed things get a new time without scolding, and become shorter after three moves. The old coach, with its questions, excuses and strictness, is behind "Coach me instead". Set `FIXER=0` in `.env` to get the old first page back | `fixer.py` (new), `app.py`, `everyday.py`, `store.py`, `phone.py`, `style.css` |
 
 Things to know before going back:
 
@@ -111,6 +113,12 @@ almost nothing.
   plus the voice.
 - Checking a file takes about 30 seconds, and longer in Hindi. Use a short file in a demo.
 - In practice mode, PDFs, Word files and photos give a canned result.
+- In everyday help, an answer takes 1 to 3 seconds with the voice, and 7 for a photo of a page.
+- The microphone, Share and Copy buttons only work on a phone if the address starts with https, so
+  not with your own computer's address. For a phone test, make a second Streamlit app from this branch.
+- After changing any `.py` file other than `app.py`, restart the app on your own computer too. Otherwise it
+  can mix old and new files and stop with an error.
+- We can't put reminders in a calendar ourselves. The person taps a button and saves them there.
 - Each browser keeps its own visitor id. A private window, another browser or clearing the
   site's data starts a new history.
 
@@ -146,6 +154,13 @@ almost nothing.
 | Noticing a reason that was already given | 24 of 25 examples right, in English, Hinglish, Hindi and Tamil. In the one miss it just asked the question |
 | Photos with real Gemma 4 | Computer-made pictures only: missing labels found 6 of 6 times, an odd point 5 of 5, an uncleared desk 3 of 3. A wrong photo and a sign saying "it is finished" did not fool it. **Not tried with real photos** |
 | Coach in your own voice | Clear in all 11 languages, about a second a line. The consent sentence worked with 5 computer voices, and an old recording was refused. **Not tried with a real person** |
+| Fixing a problem with real Sarvam | About 15 kinds of problems, typed, in English, Hinglish and Hindi. In about 2 seconds, or 4 to 6 with the voice. In the last run it kept every problem, deadline and free hour that was named. **Not tried by voice or on a real phone yet** |
+| Everyday help in practice mode | Every screen on phones of 390 x 664 and 360 x 600 and on a laptop, in Chrome pretending to be a phone |
+| Everyday help with real Sarvam | A bill photo, a chat screenshot, a drawn fridge, a spoken Hindi reminder and a Hindi scam all worked in the app. **Not tried on a real phone or with real papers yet** |
+| Spotting scams with real Prism | 92 messages in English, Hindi, Hinglish and Tamil. All 30 scams, 6 threats and 6 cries for help found. Of 50 normal ones, only a gym offer got "I can't tell if this is real" |
+| Checking an explanation against the paper | Prism told true sentences from guesses in 51 of 51, in English, Hindi and Tamil |
+| Dates of reminders | 33 kinds of requests, 31 or 32 right each time. The misses had an extra line next to the right reminder. Python works out the date, not the model |
+| Meals and allergies | Twice the first idea for a child with a peanut allergy had peanut butter in it. The check caught it both times |
 | Live link | Opens without signing in. In practice mode a whole session works, a refresh keeps the fuel, and the language menu and phone size are fine. With real replies, the first question and its voice work. The microphone and a whole real session are not tested there yet |
 
 ## Problems found in testing
@@ -213,6 +228,35 @@ Found in the second stress test on 27 Dec, by letting Sarvam play 15 different p
 Noticed and not fixed: small jobs still get at least five steps. The coach sometimes invents a small
 example in a tip.
 
+Found while building everyday help on 27 Dec, and fixed:
+
+- **A meal for a child with a peanut allergy had peanut butter in it.** Every meal is now checked by
+  Prism, and made again with more thinking if anything in it is not allowed.
+- **A prescription that says 1-0-1 was read as "once a day".** It means morning and night, so Python now
+  puts it into words before the model reads it. It does the same for dates such as 05-01-2027.
+- **It filled gaps with guesses**, such as where to pay a bill. Every sentence is now checked
+  against the paper, and guesses are left out.
+- **It copied examples from our own prompts**, such as an amount or "[order number]". The prompts for quick
+  answers have no examples now that could be mistaken for facts.
+- **It ticked off something on the list that was not done.** Prism must now be sure first.
+- **It wrote a sick leave for someone who only said "I have to email my boss".** It now asks what to say.
+- **A real bank message was called a scam**, because it said "never share your OTP".
+- **"Start" on the to-do list stopped working two questions later.**
+
+Noticed and not fixed: the check against the paper sometimes also drops a true sentence, so an explanation
+can miss a detail. It is meant to say too little rather than something wrong.
+
+Found while building the problem fixer on 27 Dec, and fixed:
+
+- **With three problems at once it forgot the rent.** It now lists every problem first, and then splits each.
+- **It ignored "only free after 6"**, and stopped at chapter 4 of 5. Python checks both now.
+- **A message to the landlord talked about the landlord.** It now first works out who gets the message.
+- **Our own instructions appeared in an answer once.** That part is now cut off.
+
+Noticed and not fixed: it sometimes adds a part that you don't need, such as "eat dinner". Tick it off. A
+phone call can land in the evening, when an office is closed. One problem takes 4 to 7 chat replies out of
+the 60 a minute that Sarvam allows, so fewer people can use the app at the same time.
+
 Found on the live site on 26 Dec:
 
 - **Every answer gave "Something went wrong"** after a push. The site had the new `app.py` but still
@@ -257,7 +301,8 @@ Dictate, photos and the user's own voice are done. The others are not started.
 1. Everyone tests with real replies and reports problems. Handwriting and the
    microphone matter most, because nobody has tried them in this version.
 2. Fix the important problems first.
-3. Test the live site by voice, on a laptop and a phone.
+3. Test the live site by voice, on a laptop and a phone. Try everyday help on a real phone with real
+   papers: a bill, a chat and your fridge.
 4. Prepare the demo, and check Discord for the final submission details.
 5. Commit something every day: the leaderboard counts daily commits.
 
