@@ -89,6 +89,7 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
 21. The same `app.py` also runs as an Android app and a desktop app, without Streamlit. `local/streamlit.py`
    stands in for it and knows only the commands that we use, so a new `st.` command must be added there
    and in `local/page.html` too. Never put a key in these apps: people type in their own.
+   On Windows it is a real program with its own window, which can be installed and uninstalled.
 
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
@@ -100,7 +101,8 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
   reads PDFs, Word files and photos
 - `eyes.py`: looks at photos with Gemma 4, an open model from Token Factory
 - `fixer.py`: splits a problem up, makes the first part and fits the rest into the user's days
-- `local/`: the small server and page for the phone and desktop apps. `desktop.py` opens the window
+- `local/`: the small server and page for the phone and desktop apps. `desktop.py` opens the window (it needs
+  `pip install pywebview`), `desktop.spec` makes `Unstuck.exe` and `install.ps1` installs it
 - `android/`: the Android app. `.github/workflows/apps.yml` builds it and the Windows program on GitHub
 - `connect.py`: reads Gmail, Google Calendar, shared Google Docs and exported chats
 - `inbox.py`: finds what matters in them, sees clashes and asks for another time
@@ -140,6 +142,8 @@ and say so if another file has to change.
   `target_language_code`. Max 2,500 characters, 11 languages.
 - A quick 105B answer (no thinking) copies names, amounts and phrases from the examples in the prompt. So
   describe what you want, and don't put example facts in. It is good at filling in numbered lines.
+- With a language set, it also translates words that our code has to read, such as monthly, Friday or NEW.
+  Use signs or numbers for those, and `everyday.english_day` for days. Test helpers with the language set.
 - Prism: `client.decisions.create`, model `sarvam-prism`. One request can hold several questions. A `choice` question matches
   a new excuse to past ones. It counts as a repeat only at 80% probability or more.
   Prism also judges the check-in answer, tells struggling from excuses and spots changes

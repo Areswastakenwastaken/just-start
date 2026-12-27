@@ -15,11 +15,18 @@ HERE = Path(__file__).parent
 APP = HERE if (HERE / "app.py").exists() else HERE.parent  # inside the phone app everything is in one folder
 SECRET = secrets.token_urlsafe(24)
 TYPES = {".html": "text/html", ".ttf": "font/ttf", ".woff2": "font/woff2", ".png": "image/png"}
+PORT = 47113  # a number that no well-known program uses
 session, code = None, None
 
 
-def start(data_folder, port=0):
-    """Start the server. data_folder is where the key, the history and the schedule are kept."""
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = os.name != "nt"  # on Windows, this would let two programs use the same port
+
+
+def start(data_folder, port=PORT):
+    """Start the server. data_folder is where the key, the history and the schedule are kept. The port stays the
+    same if it can, because the page keeps choices such as Words for each address."""
     global session, code
     sys.path[:0] = [str(HERE), str(APP)]  # ours come before the real Streamlit
     import streamlit
@@ -28,8 +35,10 @@ def start(data_folder, port=0):
     Handler.settings, Handler.data = settings, Path(data_folder)
     load_settings(settings)
     code = compile((APP / "app.py").read_text(encoding="utf-8"), "app.py", "exec")
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    server.daemon_threads = True
+    try:
+        server = Server(("127.0.0.1", port), Handler)
+    except OSError:  # something else has it, so take any free one
+        server = Server(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, f"http://127.0.0.1:{server.server_port}/?key={SECRET}"
 

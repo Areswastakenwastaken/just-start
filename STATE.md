@@ -56,13 +56,24 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `7235482` | 27 Dec | **Only on the `art-experiments` branch.** A complaint said in Hindi now becomes a Hindi message to the right person, instead of a message about them. It still goes wrong sometimes, so read a message before sending it | `everyday.py` |
 | `f974259` | 27 Dec | **Only on the `art-experiments` branch.** "Catch me up" finds meetings, bills, deadlines, scams and people who wait for an answer in Gmail, exported WhatsApp chats, screenshots and pasted SMS. It sees clashes with your calendar and writes a message with two free times. "What you know about me" shows what the app has learned about you, and lets you delete it. A link to a shared Google Doc can be pasted anywhere | `connect.py`, `inbox.py`, `about_you.py` (all new), `app.py`, `fixer.py`, `everyday.py`, `store.py`, `style.css`, `.env.example` |
 | `f974259` | 27 Dec | **Only on the `art-experiments` branch.** A desktop app and an Android app that run on the device itself, with the same `app.py`. The Android app can also read SMS and WhatsApp notifications if you allow it, and sets real reminders | `local/`, `android/`, `.github/workflows/apps.yml` (all new), `app.py`, `connect.py`, `store.py`, `.gitignore` |
-| next | 27 Dec | **Only on the `art-experiments` branch.** Third stress test, and fixes for what it found (see "Problems found in testing"). Plans are better, warnings work in the phone and desktop apps, and "Catch me up" points out a friend in danger | `fixer.py`, `everyday.py`, `inbox.py`, `about_you.py`, `connect.py`, `coach.py`, `voice.py`, `app.py`, `local/`, `android/`, `apps.yml` |
+| `9f7d21e` | 27 Dec | **Only on the `art-experiments` branch.** Third stress test, and fixes for what it found (see "Problems found in testing"). Plans are better, warnings work in the phone and desktop apps, and "Catch me up" points out a friend in danger | `fixer.py`, `everyday.py`, `inbox.py`, `about_you.py`, `connect.py`, `coach.py`, `voice.py`, `app.py`, `local/`, `android/`, `apps.yml` |
+| next | 27 Dec | **Only on the `art-experiments` branch.** The desktop app has its own window and icon instead of an Edge window, and can be installed and uninstalled like any other app. Reminders and to-do lists work in Indian languages. The Android trial finds the text box and starts the app three more times | `local/desktop.py`, `local/desktop.spec`, `local/server.py`, `local/page.html`, `local/setup.html`, `local/try_exe.py`, `everyday.py`, `app.py`, `talk.py`, `android/try_it.py`, `apps.yml`, and new: `local/install.ps1`, `local/icon.ico`, `local/hooks/` |
 
 Things to know before going back:
 
 - `e5a38b4` is the last version recorded as fully used with real replies and the microphone.
 - Do not put anything older than `b17739d` online. In those, all visitors share one history,
   so they could hear about each other's excuses.
+
+### Putting a change into the desktop app
+
+The installed app is a copy, so it doesn't change when the code changes. Make it again, and install it over the old one:
+
+    .\.venv\Scripts\python.exe -m pip install pyinstaller pywebview
+    .\.venv\Scripts\pyinstaller.exe local\desktop.spec --noconfirm
+    powershell -ExecutionPolicy Bypass -File local\install.ps1
+
+Your key, history and schedule stay. To only try a change, start `.\.venv\Scripts\python.exe local\desktop.py`.
 
 ### If a change breaks something
 
@@ -161,8 +172,9 @@ almost nothing.
 | Photos with real Gemma 4 | Computer-made pictures only: missing labels found 6 of 6 times, an odd point 5 of 5, an uncleared desk 3 of 3. A wrong photo and a sign saying "it is finished" did not fool it. **Not tried with real photos** |
 | Coach in your own voice | Clear in all 11 languages, about a second a line. The consent sentence worked with 5 computer voices, and an old recording was refused. **Not tried with a real person** |
 | Desktop app | Every main page in practice mode, and a voice message, a bill photo, a chat photo and a plan with real Sarvam, in Chrome at phone size |
-| Android app | **Builds, but does not work yet.** On GitHub's virtual phone it opens and then closes by itself. The next build prints the reason |
-| Desktop app | `Unstuck.exe` was built on GitHub and answered there. Not tried yet on another computer |
+| Android app | Builds, opens and shows its first page on GitHub's virtual phone. In the first of two trials the home screen was showing instead, and we don't know why. **The rest is not tried yet**, and neither is a real phone |
+| Desktop app as a Windows program | Installed on one Windows 11 computer. The window, microphone, sound, calendar file, links, sharing, updating and uninstalling work, and so does a spoken Hindi request with real Sarvam. Not tried on another computer. The `Unstuck.exe` on GitHub is still the older one, with an Edge window |
+| Helpers in Indian languages | Reminders in 10 languages: day, time and repeat right in 48 of 48. To-do lists 12 of 12, ticking off 24 of 24, and meals, papers and messages all right |
 | Third stress test (27 Dec) | About 45,000 random taps, 21 automatic tests, 30 real problems, 11 spoken languages, 8 papers, 6 bad photos, and 10 people at once. All of it works after the fixes |
 | Catch me up with real Sarvam | 11 made-up mails and two made-up chats: scam, bill, clash and deadlines found, advert and bank alert left out. A chat item is still missed now and then. **Gmail and Google Calendar are not tried with a real account yet**, only with made-up files |
 | Fixing a problem with real Sarvam | About 15 kinds of problems, typed, in English, Hinglish and Hindi. In about 2 seconds, or 4 to 6 with the voice. In the last run it kept every problem, deadline and free hour that was named. **Not tried by voice or on a real phone yet** |
@@ -287,6 +299,13 @@ Found in the third stress test (27 Dec). All of it is fixed:
 - **"What you know about me" kept an arrest, a debt and a flat tyre.** A second check now refuses them.
 - A Jain got a potato dish, adverts were called scams, and a party that was over was planned for next year.
 - "Done" on the message page was written into the message.
+
+Found while making the desktop app (27 Dec). All of it is fixed:
+
+- **"Remind me" often asked for the day again in Indian languages**, in Tamil more than half of the time. The model had
+  written Friday or monthly in that language, and our code only knew the English words.
+- **To-do lists had the word NEW in them**, in Bengali, Marathi, Kannada and Telugu. Now it writes a + instead.
+- The box for typing stayed tall after a long line, and "Words" was forgotten each time the app was closed.
 
 Known, and not fixed: a plan sometimes has a step too many, and what we make is sometimes a bit plain.
 

@@ -25,6 +25,8 @@ def places():
     found = []
     for node in re.findall(r"<node [^>]*>", page):
         text = " ".join(re.findall(r'(?:text|content-desc|hint)="([^"]+)"', node))
+        if not text and 'class="android.widget.EditText"' in node:
+            text = "text box"  # Android doesn't tell us the grey hint in it
         box = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
         if text and box:
             left, top, right, bottom = map(int, box.groups())
@@ -32,15 +34,25 @@ def places():
     return found
 
 
+def running():
+    """The number that Android gave our app, or "" if it is closed."""
+    return adb("shell", "pidof", "app.unstuck").strip()
+
+
+def on_screen(text):
+    return any(text.lower() in place[0].lower() for place in places())
+
+
 def why_closed():
     """If the app is gone, Android knows the reason: a crash, too little memory, or that it hung."""
-    print("Is it running:", adb("shell", "pidof", "app.unstuck").strip() or "no")
+    print("Is it running:", running() or "no")
     print("In front:", [line.strip() for line in adb("shell", "dumpsys", "activity", "activities").splitlines()
                         if "ResumedActivity" in line][:2])
     print("How it ended:", adb("shell", "dumpsys", "activity", "exit-info", "app.unstuck")[:2500])
     print("Crashes:", adb("logcat", "-d", "-b", "crash")[-5000:])
     print("Memory:", adb("shell", "cat", "/proc/meminfo")[:160])
-    print("Last errors:", adb("logcat", "-d", "-t", "300", "*:E")[-5000:])
+    print("Last errors:", adb("logcat", "-d", "-s", "Unstuck:*", "chromium:*", "libc:F", "lowmemorykiller:*", "lmkd:*",
+                              "ActivityManager:I")[-5000:])
 
 
 def tap(text, wait=3, tries=20):
@@ -63,23 +75,39 @@ try:
     adb("shell", "am", "start", "-n", "app.unstuck/.MainActivity")
     tap("without a key", wait=8, tries=40)
     shot("1_first")
-    tap("Or type")
+    first_run = running()
+    tap("text box")
     adb("shell", "input", "text", "my%sgroup%sreport%sis%sdue%son%sFriday")
-    adb("shell", "input", "keyevent", "66")
-    time.sleep(6)
+    tap("Send message", wait=6)
     shot("2_made")
     tap("My day")
     shot("3_day")
     print("alarms:", adb("shell", "dumpsys", "alarm").count("app.unstuck/.Reminder"))
-    adb("shell", "input", "keyevent", "4")
-    time.sleep(3)
+    for _ in range(2):  # the first Back may only close the keyboard
+        if not on_screen("Catch me up"):
+            adb("shell", "input", "keyevent", "4")
+            time.sleep(4)
     adb("emu", "sms", "send", "CityPower", "Your bill of 840 rupees is due on 5 January 2027")
     adb("shell", "cmd", "notification", "allow_listener", "app.unstuck/app.unstuck.Listener")
     time.sleep(3)
     tap("Catch me up")
     tap("phone's messages", wait=6)
     shot("4_messages")
-    assert any("City Power" in place[0] for place in places()), "the SMS was not found"
+    if not on_screen("City Power"):
+        print("On the screen:", [place[0] for place in places()][:40])
+        why_closed()
+        raise SystemExit("The SMS was not found")
+    assert running() == first_run, "the app closed and started again on the way"
+    for number in range(3):  # once it closed right after it started, so start it a few times more
+        adb("shell", "am", "force-stop", "app.unstuck")
+        adb("shell", "am", "start", "-n", "app.unstuck/.MainActivity")
+        time.sleep(25)
+        if not running() or not on_screen("Catch me up"):
+            shot(f"5_start_{number}")
+            print("On the screen:", [place[0] for place in places()][:40])
+            why_closed()
+            raise SystemExit(f"It did not stay open, start {number + 1} of 3")
+    shot("5_again")
     print("The app works on the phone")
 finally:
     log = adb("logcat", "-d", "-s", "python.stdout:*", "python.stderr:*", "AndroidRuntime:E", "chromium:*")

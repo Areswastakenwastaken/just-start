@@ -1011,7 +1011,8 @@ def day_page():
             said, s.language = answer
             s.note = ""
             wish = fixer.what_now(said, "\n".join(part["what"] for part in schedule)) if schedule else "problem"
-            finished = [part for part in schedule if everyday.is_done(said, part["what"])] if wish == "done" else []
+            names = everyday.which_done(said, [part["what"] for part in schedule]) if wish == "done" else []
+            finished = [part for part in schedule if part["what"] in names]
             if finished:
                 for part in finished:
                     finish_part(part)

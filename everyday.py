@@ -8,7 +8,7 @@ import re
 import uuid
 from calendar import day_name, month_name
 from datetime import datetime, timedelta, timezone
-from difflib import get_close_matches
+from functools import lru_cache
 from urllib.parse import quote
 
 import budget
@@ -564,32 +564,28 @@ def sort_out(request, file="", have=(), language=None):
         "says, and the lines for it:\n"
         "so I have to ring the bank, and I bought the milk, oh and Leela's present, and I should answer "
         "Mr Khan about the trip by Friday =\n"
-        "NEW: Ring the bank\nNEW: Buy Leela's present\nNEW: Answer Mr Khan about the trip by Friday\n\n"
-        "Write a NEW line for every single thing that I still have to do, also one that I only mention in "
+        "+ Ring the bank\n+ Buy Leela's present\n+ Answer Mr Khan about the trip by Friday\n\n"
+        "Write a line with + for every single thing that I still have to do, also one that I only mention in "
         "passing. Use at most 10 words, and keep every name, day and amount. Leave out what I have "
         "already done, and what is already on my list.\n"
-        "If I say that something on my list is done, write DONE: and copy that line of my list.\n"
         "If I name nothing to do, write only NONE.\n\nMy list now:\n" + ("\n".join(have) or "It is empty."),
         request, file, max_words=200, language=language)
-    new, done = [], []
-    for line in clean_lines(answer):
-        kind, colon, thing = line.partition(":")
-        if colon and kind.strip().upper() == "DONE":
-            done += get_close_matches(thing.strip(), have, n=1, cutoff=0.6)
-        else:  # it sometimes forgets to write NEW
-            new.append((thing if kind.strip().upper() == "NEW" else line).strip(" ."))
-    # Something that isn't done must never disappear from their list, so check that they said so
-    return ([thing for thing in new if thing and thing not in have][:15],
-            [thing for thing in dict.fromkeys(done) if is_done(request, thing)])
+    # The sign is a +, because the model translates a word such as NEW. It sometimes forgets it
+    new = [line.lstrip("+ ").strip(" .") for line in clean_lines(answer)]
+    return [thing for thing in new if thing and thing not in have][:15], which_done(request, have)
 
 
-def is_done(request, thing):
+def which_done(request, things):
+    """The things on their list that they say are done. Something that isn't done must never disappear from it, so
+    Prism has to be sure about each one."""
     if MOCK or budget.used_up():
-        return "done" in request.lower() and thing.lower() in request.lower()
-    return coach.pick(
-        f'This was on someone\'s to-do list: "{thing}". Do they say that it is done?', request[:2000],
-        {"yes": "They say that they did it, finished it or don't need to do it any more",
-         "no": "They don't mention it, still have to do it, or it is not clear"}) == "yes"
+        return [thing for thing in things if "done" in request.lower() and thing.lower() in request.lower()]
+    answers = things and coach.pick_each(
+        [f'This is on their to-do list: "{thing}". Do they say that it is done?' for thing in things],
+        f"They say: {request[:2000]}", {
+            "yes": "They say that they did it, finished it or don't need to do it any more",
+            "no": "They don't mention it, still have to do it, or it is not clear"})
+    return [thing for thing, answer in zip(things, answers or []) if answer == "yes"]
 
 
 def clean_lines(text):
@@ -639,10 +635,34 @@ def find_reminders(request, file="", before="", language=None):
         "Parts 2 to 5 are always in English. Write each thing once, even if it repeats. From a bill or "
         "an invitation write only one line: the last day to pay, or the day of the event. Write only "
         "the lines, or NONE if there is nothing to remember.",
-        request, file, before, max_words=200, language=language)
+        request, file, before, max_words=200,
+        language=language and f"{language} for part 1, and English for parts 2 to 5")
     old_days = [line.split("|")[1].strip() for line in before.splitlines()]
     found = read_reminders(answer, today, "1 day" if request == PHOTO_ONLY else "0", old_days)
+    if language and len(found) > 1:
+        found = drop_doubles(found, request)
     return found[:1] if request == PHOTO_ONLY else found
+
+
+def drop_doubles(found, request):
+    """In other languages the model sometimes writes one thing twice, such as in English and in Tamil. So if two
+    reminders are at the same time, Prism says if they are the same thing."""
+    kept = []
+    for one in sorted(found, key=lambda one: one[2].isascii()):  # the one in their own language comes first
+        others = [other[2] for other in kept if other[:2] == one[:2]]
+        if not others or coach.pick(
+                f'Is "{one[2]}" the same thing as one of these: {"; ".join(others)}?', f"They said: {request[:1000]}", {
+                    "same": "Yes: it is the same task in other words or in another language, and they named it once",
+                    "new": "No: they named it as a separate thing to do"}, sure=0.6) != "same":
+            kept.append(one)
+    return sorted(kept)
+
+
+def how_often(text):
+    """monthly, every month and मासिक are all monthly. None if it is something else."""
+    text = english_day(text).lower()
+    words = {"daily": "daily|day", "weekly": "week", "monthly": "month", "yearly": "year|annual", "once": "once|one"}
+    return next((name for name, word in words.items() if re.search(word, text)), None)
 
 
 def read_reminders(answer, today, early="0", old_days=()):
@@ -651,13 +671,17 @@ def read_reminders(answer, today, early="0", old_days=()):
     found = []
     for line in clean_lines(answer):
         parts = [part.strip() for part in line.split("|")]
-        if len(parts) != 5 or not parts[0] or parts[3].lower() not in OFTEN:
+        repeat = how_often(parts[3]) if len(parts) == 5 else None
+        if not repeat or not parts[0]:
             print("One line was not a reminder")
             continue
-        what, day, time, repeat, before = parts
+        what, day, time, _, before = parts
+        day = english_day(day)
         if what.lower().startswith("remind me"):  # that is how to do it, not a thing to remember
             continue
-        what, repeat = what.strip(" ."), repeat.lower()
+        if " = " in what:  # it made this up from the examples above
+            continue
+        what = what.strip(" .")
         if re.fullmatch(r"\+\d{1,6}", time):  # 20 minutes from now
             found.append((today + timedelta(minutes=int(time)), repeat, what))
             continue
@@ -678,6 +702,9 @@ def read_reminders(answer, today, early="0", old_days=()):
 
 
 FULL_NAMES = [name.lower() for name in (*month_name[1:], *day_name)]
+# A day with something around it, such as "by Thursday" or "Friday evening"
+DAY_INSIDE = re.compile(rf"\b(day after tomorrow|tomorrow|today|\d{{1,2}} (?:{'|'.join(FULL_NAMES[:12])})(?: \d{{4}})?|"
+                        rf"{'|'.join(FULL_NAMES[12:])})\b")
 
 
 def find_day(text, today, hour, minute):
@@ -702,15 +729,22 @@ def find_day(text, today, hour, minute):
         if day > today and text in (str(day.day), f"{day:%A}".lower(), date, f"{date} {day.year}",
                                     f"{day.day}-{day.month}-{day.year}"):
             return day
-    return None
+    inside = DAY_INSIDE.search(text)
+    return find_day(inside.group(), today, hour, minute) if inside and inside.group() != text else None
+
+
+@lru_cache(300)  # every step of a plan has the same day, so translate it only once
+def in_english(text):
+    return translate(text, "English").strip(" .")
 
 
 def english_day(text):
-    """find_day() knows English, and a few Hindi words. শুক্রবার has to be translated first."""
+    """find_day() knows English, and a few Hindi words. শুক্রবার has to be translated first. The model writes such
+    words in their own language now and then, although we ask for English."""
     if text.isascii() or text.lower().strip() in SOON or MOCK or budget.used_up():
         return text
     try:
-        return translate(text, "English").strip(" .").removeprefix("by ")
+        return in_english(text)
     except Exception as error:
         print("Could not translate a day:", error)
         return text

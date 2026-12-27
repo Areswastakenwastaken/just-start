@@ -37,7 +37,7 @@ export default function({ parentElement, setTriggerValue }) {
     try {
       mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch {
-      rest(); say("I can't use your microphone. Allow it in your browser, or type below");
+      rest(); say("I can't use your microphone. Allow it in the settings, or type below");
       return;
     }
     if (!wanted) { mic.getTracks().forEach(track => track.stop()); return; }
