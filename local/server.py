@@ -101,14 +101,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def allowed(self):
         """Only our own page knows the secret. It comes in the address once, and then in a cookie."""
-        return f"key={SECRET}" in self.path or f"unstuck={SECRET}" in (self.headers.get("Cookie") or "")
+        ours = self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+        return ours and (f"key={SECRET}" in self.path or f"unstuck={SECRET}" in (self.headers.get("Cookie") or ""))
 
     def send(self, body, kind="application/json", status=200):
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Set-Cookie", f"unstuck={SECRET}; HttpOnly; SameSite=Strict; Path=/")
+        if status == 200:  # never tell the secret to someone who didn't know it
+            self.send_header("Set-Cookie", f"unstuck={SECRET}; HttpOnly; SameSite=Strict; Path=/")
         self.end_headers()
         self.wfile.write(body)
 
@@ -136,7 +138,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return self.send(b"", status=403)
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
+        try:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"] or 0)) or b"{}")
+        except ValueError:
+            body = None
+        if not isinstance(body, dict) or not isinstance(body.get("key", ""), str):
+            return self.send(b"", status=400)
         if self.path == "/setup":
             return self.save_setup(body)
         # The answer comes in lines: first perhaps "thinking", and then the whole page

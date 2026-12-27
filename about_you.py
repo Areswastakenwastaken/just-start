@@ -2,6 +2,7 @@
 
 It only keeps what you said yourself, in plain sentences. Prism refuses anything private, such as
 health, religion, politics or passwords. Your habits are counted by Python, not guessed."""
+import re
 from collections import Counter
 
 import budget
@@ -26,9 +27,11 @@ def learn(said):
         "my report is due on Friday = NONE, because that is over next week\n"
         "my head hurts today = NONE\n\n"
         "Good facts are who the people around me are, my work or studies, when I am usually free, what I "
-        "like or dislike, and what I want to reach. Never a task, a deadline, a mood or a guess. Write "
+        "like or dislike, and what I want to reach. Never a task, a bill, a deadline, a mood, money, trouble with the "
+        "law or a guess. Write "
         "only the lines, in English, or NONE.", said, max_words=60)
-    lines = [line for line in everyday.clean_lines(answer) if line.lower().startswith(("you ", "your "))][:4]
+    lines = [line for line in everyday.clean_lines(answer) if line.lower().startswith(("you ", "your "))
+             and not re.search(r"\b(today|tomorrow)\b|\bon (mon|tues|wednes|thurs|fri|satur|sun)day\b", line.lower())][:4]
     answers = lines and coach.pick_each(
         [f'Is this a good thing to remember about them: "{line}"' for line in lines], f"They said: {said[:3000]}", {
             "keep": "Yes: they said it themselves, and it will still be true next month",
@@ -36,7 +39,15 @@ def learn(said):
                        "or how much money they have",
             "drop": "It is a guess, a task, a deadline or a mood, or they didn't say it",
         }, 0.6)
-    return [line.strip(" .") for line, answer in zip(lines, answers or []) if answer == "keep"]
+    kept = [line for line, answer in zip(lines, answers or []) if answer == "keep"]
+    # Asked on its own, Prism finds private or short-lived things that it lets through above
+    private = kept and coach.pick_each([f'Would someone be hurt or ashamed if a stranger read this: "{line}"?'
+                                        for line in kept], "An app keeps short facts about a person.", {
+        "yes": "Yes: it is about their health, body, religion, caste, politics, love life, a crime, an arrest, a "
+               "password, debt, salary, savings or being poor",
+        "soon": "It is a task, a bill, a date, something broken, or anything else that is over in a few weeks",
+        "no": "No: it is about their family, friends, job, studies, hobbies, plans, food or free hours"}, 0.6)
+    return [line.strip(" .") for line, answer in zip(kept, private or []) if answer == "no"]
 
 
 def add(me, facts):

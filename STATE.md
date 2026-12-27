@@ -54,8 +54,9 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `4d0fd51` | 27 Dec | **Only on the `art-experiments` branch.** Everyday help, made for phones: write a message, explain a bill or letter, a to-do list, reminders for the phone's calendar, and a meal from what is in the fridge. A big camera button, and buttons for WhatsApp, Share and Copy. "Remind me to..." works from the first page, and an avoided message gets a "Write it for me now" button. Scams, threats and cries for help get fixed warnings. Every sentence about a paper is checked against it | `everyday.py`, `phone.py` (both new), `app.py`, `coach.py`, `eyes.py`, `store.py`, `voice.py`, `style.css`, `talk.py`, `trip.html` |
 | `4d0fd51` | 27 Dec | **Only on the `art-experiments` branch.** The app fixes things instead of giving orders. You tell it a problem: it splits it up, makes the first part itself (a message, an outline, the words for a phone call) and plans the rest around your free hours and deadlines. "My day" shows the plan, and one button puts it all in your calendar. Missed things get a new time without scolding, and become shorter after three moves. The old coach, with its questions, excuses and strictness, is behind "Coach me instead". Set `FIXER=0` in `.env` to get the old first page back | `fixer.py` (new), `app.py`, `everyday.py`, `store.py`, `phone.py`, `style.css` |
 | `7235482` | 27 Dec | **Only on the `art-experiments` branch.** A complaint said in Hindi now becomes a Hindi message to the right person, instead of a message about them. It still goes wrong sometimes, so read a message before sending it | `everyday.py` |
-| next | 27 Dec | **Only on the `art-experiments` branch.** "Catch me up" finds meetings, bills, deadlines, scams and people who wait for an answer in Gmail, exported WhatsApp chats, screenshots and pasted SMS. It sees clashes with your calendar and writes a message with two free times. "What you know about me" shows what the app has learned about you, and lets you delete it. A link to a shared Google Doc can be pasted anywhere | `connect.py`, `inbox.py`, `about_you.py` (all new), `app.py`, `fixer.py`, `everyday.py`, `store.py`, `style.css`, `.env.example` |
-| next | 27 Dec | **Only on the `art-experiments` branch.** A desktop app and an Android app that run on the device itself, with the same `app.py`. The Android app can also read SMS and WhatsApp notifications if you allow it, and sets real reminders | `local/`, `android/`, `.github/workflows/apps.yml` (all new), `app.py`, `connect.py`, `store.py`, `.gitignore` |
+| `f974259` | 27 Dec | **Only on the `art-experiments` branch.** "Catch me up" finds meetings, bills, deadlines, scams and people who wait for an answer in Gmail, exported WhatsApp chats, screenshots and pasted SMS. It sees clashes with your calendar and writes a message with two free times. "What you know about me" shows what the app has learned about you, and lets you delete it. A link to a shared Google Doc can be pasted anywhere | `connect.py`, `inbox.py`, `about_you.py` (all new), `app.py`, `fixer.py`, `everyday.py`, `store.py`, `style.css`, `.env.example` |
+| `f974259` | 27 Dec | **Only on the `art-experiments` branch.** A desktop app and an Android app that run on the device itself, with the same `app.py`. The Android app can also read SMS and WhatsApp notifications if you allow it, and sets real reminders | `local/`, `android/`, `.github/workflows/apps.yml` (all new), `app.py`, `connect.py`, `store.py`, `.gitignore` |
+| next | 27 Dec | **Only on the `art-experiments` branch.** Third stress test, and fixes for what it found (see "Problems found in testing"). Plans are better, warnings work in the phone and desktop apps, and "Catch me up" points out a friend in danger | `fixer.py`, `everyday.py`, `inbox.py`, `about_you.py`, `connect.py`, `coach.py`, `voice.py`, `app.py`, `local/`, `android/`, `apps.yml` |
 
 Things to know before going back:
 
@@ -160,7 +161,9 @@ almost nothing.
 | Photos with real Gemma 4 | Computer-made pictures only: missing labels found 6 of 6 times, an odd point 5 of 5, an uncleared desk 3 of 3. A wrong photo and a sign saying "it is finished" did not fool it. **Not tried with real photos** |
 | Coach in your own voice | Clear in all 11 languages, about a second a line. The consent sentence worked with 5 computer voices, and an old recording was refused. **Not tried with a real person** |
 | Desktop app | Every main page in practice mode, and a voice message, a bill photo, a chat photo and a plan with real Sarvam, in Chrome at phone size |
-| Android app | **Not built or tried yet.** The code is ready for GitHub to build |
+| Android app | **Builds, but does not work yet.** On GitHub's virtual phone it opens and then closes by itself. The next build prints the reason |
+| Desktop app | `Unstuck.exe` was built on GitHub and answered there. Not tried yet on another computer |
+| Third stress test (27 Dec) | About 45,000 random taps, 21 automatic tests, 30 real problems, 11 spoken languages, 8 papers, 6 bad photos, and 10 people at once. All of it works after the fixes |
 | Catch me up with real Sarvam | 11 made-up mails and two made-up chats: scam, bill, clash and deadlines found, advert and bank alert left out. A chat item is still missed now and then. **Gmail and Google Calendar are not tried with a real account yet**, only with made-up files |
 | Fixing a problem with real Sarvam | About 15 kinds of problems, typed, in English, Hinglish and Hindi. In about 2 seconds, or 4 to 6 with the voice. In the last run it kept every problem, deadline and free hour that was named. **Not tried by voice or on a real phone yet** |
 | Everyday help in practice mode | Every screen on phones of 390 x 664 and 360 x 600 and on a laptop, in Chrome pretending to be a phone |
@@ -271,6 +274,21 @@ Found on the live site on 26 Dec:
   ran the old `coach.py`. Rebooting the app fixed it. The code was not at fault.
 - **A refresh lost the fuel and the excuses.** Streamlit's servers do not pass our cookie to the
   app, so everyone was new each time. Fixed, and it works on the live site.
+
+Found in the third stress test (27 Dec). All of it is fixed:
+
+- **After a finished chore, "I want to die" gave an error instead of the help numbers.**
+- **Any warning crashed the phone and desktop apps**, for example without internet.
+- **The small server told its secret to anyone who asked**, so another app on the phone could get in.
+- **Practice mode after the daily limit still called Sarvam** in three places, which costs money.
+- **Plans were poor:** working hours became tasks, half of a project was lost, a CV came after the
+  applications, and work for a 9 am talk was planned after 9. The problem was cut up before it was planned.
+  Now the model sees all of it, and Python checks the order and the hour.
+- **"What you know about me" kept an arrest, a debt and a flat tyre.** A second check now refuses them.
+- A Jain got a potato dish, adverts were called scams, and a party that was over was planned for next year.
+- "Done" on the message page was written into the message.
+
+Known, and not fixed: a plan sometimes has a step too many, and what we make is sometimes a bit plain.
 
 Found while using the app:
 

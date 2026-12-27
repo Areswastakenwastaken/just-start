@@ -142,9 +142,9 @@ def pick(instructions, text, options, sure=0.8):
     return answers and answers[0]
 
 
-def pick_each(questions, text, options, sure=0.8):
+def pick_each(questions, text, options, sure=0.8, chance_of=None):
     """Ask Prism several questions about the same text in one go. Returns a list of answers, or None
-    if it fails."""
+    if it fails. With chance_of, it returns how likely that one option is for each question."""
     try:
         result = patiently(lambda: get_client().decisions.create(
             model="sarvam-prism",
@@ -158,6 +158,8 @@ def pick_each(questions, text, options, sure=0.8):
         # These checks are a bonus, so the app carries on without them.
         print("Prism check failed:", error)
         return None
+    if chance_of:
+        return [result.answers[f"q{number}"].probabilities[chance_of] for number in range(len(questions))]
     answers = []
     for number in range(len(questions)):
         answer = result.answers[f"q{number}"]
@@ -421,7 +423,7 @@ def find_repeat(blocker, past_excuses):
 
 def let_rest(task, what_they_said, language=None):
     """They are ill or very upset before they even start, so the task can wait."""
-    if MOCK:
+    if MOCK or budget.used_up():
         return "Rest comes first, and this can wait. When you're ready, how far have you got?"
     return ask_llm(
         "They are ill or going through something hard. Show that you care about exactly what they "

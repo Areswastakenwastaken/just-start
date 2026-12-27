@@ -102,7 +102,7 @@ def read_mail(raw):
     try:
         when = mail["date"].datetime
         when = when.astimezone(INDIA).replace(tzinfo=None) if when.tzinfo else when
-    except (AttributeError, TypeError, ValueError):
+    except (AttributeError, TypeError, ValueError, OverflowError):
         when = now()
     who = re.sub(r"\s*<.*?>|\"", "", str(mail["from"] or "Someone")).strip() or "Someone"
     return message(who, " ".join(text.split())[:LETTERS], when, "Gmail", str(mail["subject"] or ""))
@@ -140,7 +140,7 @@ def read_events(text, today=None):
             continue  # a birthday or a holiday fills no time
         title = field.get("SUMMARY", ":Busy").split(":", 1)[1].replace("\\,", ",").strip()
         starts = [start]
-        if "RRULE" in field:
+        if "RRULE" in field and not re.search("FREQ=(SECOND|MINUTE)LY", field["RRULE"]):  # those never end
             rule = re.sub(r"UNTIL=(\d{8})\w*", r"UNTIL=\1T235959", field["RRULE"].split(":", 1)[1])
             try:
                 starts = rrulestr(rule, dtstart=start).between(today - timedelta(days=1), last)

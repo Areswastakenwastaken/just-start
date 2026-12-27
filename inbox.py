@@ -2,6 +2,7 @@
 
 The model only points at things. Prism checks that each one is really in the message, and that it is
 not a scam. Python works out the dates and sees which meetings clash."""
+import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -14,6 +15,9 @@ from voice import MOCK
 
 KINDS = {"meeting": "Meeting", "moved": "Changed", "pay": "To pay", "deadline": "Due", "reply": "Wants an answer"}
 
+# A message that can't wait. What to do comes from everyday.WARNINGS, never from the model
+SERIOUS = {"hurting": "{who} may be in danger", "threat": "{who} sent a threat"}
+
 
 def find_important(messages, me=()):
     """Returns a list of what matters, soonest first. A few messages are read at the same time."""
@@ -25,7 +29,7 @@ def find_important(messages, me=()):
                      and (other["when"] == item["when"] or other["who"] == item["who"]) for other in kept)
         if not double:
             kept.append(item)
-    return sorted(kept, key=lambda item: (item["scam"], item["when"] or datetime.max))
+    return sorted(kept, key=lambda item: (item["kind"] not in SERIOUS, item["scam"], item["when"] or datetime.max))
 
 
 def look_at(one, me=()):
@@ -33,6 +37,14 @@ def look_at(one, me=()):
     text = everyday.in_plain_words(f"{one['subject']}\n{one['text']}".strip())
     if not text:
         return []
+    danger = everyday.look_over(f"From {one['who']}: {text}")
+    if danger == "scam" and text.isascii() and not re.search(
+            r"http|www|\.\w{2,4}/|\d{5}|@|otp|pin\b|kyc|\bpan\b|pay|fee|send|call|share|click|transfer|account|upi|earn|won\b",
+            text.lower()):
+        danger = "fine"  # an advert without anything to do in it is only an advert
+    if danger in SERIOUS:  # nothing else in it matters as much
+        return [{"id": uuid.uuid4().hex, "what": SERIOUS[danger].format(who=one["who"]), "kind": danger,
+                 "when": None, "exact": False, "scam": False, **source(one)}]
     if one.get("whole_chat"):  # its messages were read one by one, so only see if someone waits
         return waits_for_answer(one, text)
     if MOCK or budget.used_up():
@@ -59,15 +71,15 @@ def look_at(one, me=()):
             "that is cancelled.\n"
             "3. The day as it is written: a weekday, a date such as 9 May, today, tomorrow, or none.\n"
             "4. The time, such as 15:00, or none.\n"
-            "In a chat, Me is me. Leave out adverts, receipts, news, codes, what others have to do and what is "
+            "In a chat, Me is me, and everyone means me too. Leave out adverts, receipts, news, codes, what others have to do and what is "
             "already settled. Write parts 2 to 4 in English. Write only the lines, or NONE.",
             f"From: {one['who']}", text, max_words=90)
     lines = [[cell.strip() for cell in line.split("|")] for line in everyday.clean_lines(answer)]
     lines = [cells for cells in lines if len(cells) == 4 and cells[0]][:5]
-    scam = everyday.look_over(text) == "scam"
-    if scam:
+    if danger == "scam":
         return [{"id": uuid.uuid4().hex, "what": f"Looks like a scam: {one['subject'] or one['text'][:40]}",
-                 "kind": "scam", "when": None, "scam": True, **source(one)}]
+                 "kind": "scam", "when": None, "exact": False, "scam": True,
+                 **source(one)}]
     lines = [cells for cells in lines if cells[1].lower() in KINDS and cells[1].lower() != "reply"]
     if not lines:
         return [] if one["where"] == "WhatsApp" else waits_for_answer(one, text)
@@ -85,6 +97,8 @@ def look_at(one, me=()):
         when, exact = day_and_time(day, time, one["when"])
         if when and (when < now() - timedelta(hours=1) if exact else when.date() < now().date()):
             continue  # it is over
+        if when and when > one["when"] + timedelta(days=300) and str(when.year) not in text:
+            continue  # "20 December" in a message of 27 December was last week, not next year
         items.append({"id": uuid.uuid4().hex, "what": what.strip(" ."), "kind": kind.lower(), "when": when,
                       "exact": exact, "scam": False, **source(one)})
     return items or ([] if one["where"] == "WhatsApp" else waits_for_answer(one, text))

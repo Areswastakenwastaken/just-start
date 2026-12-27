@@ -49,7 +49,7 @@ def patiently(request):
     """Send a request to Sarvam, and try again if it is worth it. Sarvam allows about 60 chat
     replies a minute, and answers 429 when that is used up. The waits are short, because
     someone is looking at the screen."""
-    for wait in (2, 5, None):
+    for wait in (2, 5, 8, None):
         try:
             return request()
         except Exception as error:

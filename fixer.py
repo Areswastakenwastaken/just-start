@@ -25,34 +25,104 @@ MOST_A_DAY = 4                 # more only if it would be late otherwise
 
 def split_up(problem, reference="", before="", hours=""):
     """Returns (parts, free hours, busy days). Each part is a dict with what, kind, minutes, day, time.
-    Two small questions at the same time are quicker than one big one, and more often right.
+    Small questions at the same time are quicker than one big one, and more often right.
     hours is what they once told us about when they are free. It counts if they don't say it now."""
     if MOCK or budget.used_up():
         return read_parts("Write the outline | make | 15 | Friday\nFill in the first half | make | 45 | Friday\n"
                           "Tell the group it is coming | message | 5 | none"), (DAY_STARTS, DAY_ENDS), []
     with ThreadPoolExecutor() as pool:
         times = pool.submit(everyday.ask, TIMES, problem, "", "", 80)
-        # List everything first. Asked to split three problems at once, it forgot the rent
-        things = [] if before else [
-            thing for thing in everyday.clean_lines(everyday.ask(PROBLEMS, problem, max_words=120))
-            if not from_example(thing, problem)][:5]
+        problems = pool.submit(if_possible, everyday.ask, PROBLEMS, problem, "", "", 120)
+        # Two quick drafts of the whole plan, and then Prism picks the better one
+        second = None if before else pool.submit(if_possible, split_one, problem, reference, before)
+        drafts = [split_one(problem, reference, before), second and second.result()]
+        parts = best_of([draft for draft in drafts if draft], problem)
+        things = [thing for thing in everyday.clean_lines(problems.result() or "") if not from_example(thing, problem)][:6]
+        if len(things) > 1 and not before:
+            forgotten = whose_part(parts, things, problem)
+            for more in pool.map(lambda thing: split_one(thing, reference, "")[:3], forgotten):
+                parts += more
         appointments, free, busy = read_times(true_times(times.result(), problem))
+        if free == (DAY_STARTS, DAY_ENDS) and after_work(problem):
+            free, busy = (after_work(problem), DAY_ENDS), [day for day in busy if day.lower() != "today"]
         if hours and free == (DAY_STARTS, DAY_ENDS):
             _, free, _ = read_times(true_times(everyday.ask(TIMES, hours, max_words=40), hours))
-        things = [thing for thing in things if not get_close_matches(
-            thing.lower(), [other["what"].lower() for other in appointments], cutoff=0.5)]
-        if len(things) < 2 and not (appointments and things):
-            things = [problem]
-        most = {1: 7, 2: 6, 3: 4}.get(len(things), 3)
-        found = pool.map(lambda thing: split_one(thing, reference, before)[:most], things)
-        parts = [part for some in found for part in some]
         # Prism is better at telling them apart than the model that wrote them, and finds bad ones
         kinds = coach.pick_each([f'What kind of step is this: "{part["what"]}"?' for part in parts],
                                 f"The whole problem: {problem}", WHAT_KIND, 0.5) if parts else []
     for part, kind in zip(parts, kinds or []):
         part["kind"] = kind or "do"  # if unsure, don't pretend that we can do it
-    parts = [part for part in parts if part["kind"] != "drop"] or parts[:1]
+    parts = [part for part in parts if part["kind"] != "drop" and not get_close_matches(
+        part["what"].lower(), [other["what"].lower() for other in appointments if other["what"]], cutoff=0.7)] or (
+        [] if appointments else parts[:1])
+    # Only orders would be no help. So if one problem has nothing for us to make, prepare something for it
+    if (parts and len(things) < 2 and not any(part["kind"] in ("message", "call", "make") for part in parts)
+            and not everyday.is_schoolwork(problem)):
+        useful = USEFUL.get(coach.pick("What could an assistant write for this person that would really help with this?",
+                                       problem, {name: about for name, (_, about) in USEFUL.items()}, sure=0.6))
+        same = next((part for part in parts if re.search(r"(?i)^(prepare|plan|list|make|outline) |what to say", part["what"])),
+                    None)
+        if useful and useful[0] and same:  # it is on the plan already, and we can do it
+            same["kind"] = "make"
+        elif useful and useful[0]:
+            parts.insert(0, {**parts[0], "what": useful[0], "kind": "make", "minutes": 5, "about": problem})
     return add_missing(once_each(parts), problem) + appointments, free, busy
+
+
+# What we can write if the plan has nothing for us: its name, and when it helps
+USEFUL = {
+    "days": ("A simple plan for the first week", "A plan for each day, for a habit or goal such as health, sleep, money or "
+             "learning something"),
+    "list": ("A checklist of what you need", "A checklist, for one big thing with many small things in it, such as moving "
+             "house, packing, guests, a trip or a party"),
+    "words": ("What you could say", "Words to say, for an interview, a speech, a toast or a hard talk with someone"),
+    "none": ("", "Nothing: it is a simple chore, a repair, a bill, health advice, papers or forms, or it is studying, "
+             "a project, a thesis or other schoolwork"),
+}
+
+
+def if_possible(ask, *more):
+    """For an extra question. If Sarvam is busy, go on without it."""
+    try:
+        return ask(*more)
+    except Exception as error:
+        print("Going on without an extra answer:", repr(error)[:100])
+
+
+def best_of(drafts, problem):
+    """The draft that Prism likes most. If Prism is busy, take the first one."""
+    if len(drafts) == 1:
+        return drafts[0]
+    plans = ["\n".join(part["what"] for part in draft) for draft in drafts]
+    chances = coach.pick_each([f"What is wrong with this plan?\n{plan}" for plan in plans],
+                              f"An assistant split someone's problem into parts. They said: {problem}", {
+        "good": "Nothing: every part is needed for exactly what they said, nothing that they mentioned is missing, "
+                "and the order makes sense",
+        "extra": "It has a part that they don't need or never mentioned, or the same thing twice",
+        "missing": "Something that they have to do is missing from it",
+        "order": "Something comes before what it needs, such as sending something before it is written",
+        "vague": "The parts are too vague to help, or only tell them to try harder"}, chance_of="good")
+    return drafts[chances.index(max(chances))] if chances else drafts[0]
+
+
+def whose_part(parts, things, problem):
+    """Note for each part which problem it is for. Returns the problems that the plan forgot."""
+    numbers = {str(number): thing for number, thing in enumerate(things)}
+    owners = coach.pick_each([f'Which of these is this step for: "{part["what"]}"?' for part in parts],
+                             f"Someone said: {problem}", numbers, 0.4)
+    if not owners:
+        return []
+    for part, owner in zip(parts, owners):
+        part["about"] = numbers.get(owner, problem)
+    left = [thing for number, thing in numbers.items() if number not in owners]
+    plan = "\n".join(part["what"] for part in parts)
+    answers = left and coach.pick_each(
+        [f'What is this: "{thing}"?' for thing in left], f"Someone said: {problem}\n\nTheir plan so far:\n{plan}", {
+            "forgotten": "A separate task or problem that they have to deal with, and no step of the plan is about it",
+            "covered": "The plan has a step about it",
+            "detail": "No task: when they work or are free, an age, a feeling, a reason or a detail of another problem, "
+                      "or an appointment to go to"}, 0.5)
+    return [thing for thing, answer in zip(left, answers or []) if answer == "forgotten"]
 
 
 def once_each(parts):
@@ -83,14 +153,17 @@ def add_missing(parts, problem):
 
 
 WHAT_KIND = {
-    "message": "Writing and sending one message, email, letter or complaint to a person or company",
-    "call": "Phoning a person or company",
+    "message": "Telling, asking or writing something to a person or company, or talking to them about it, so that a "
+               "message could do it",
+    "call": "Phoning a company, office, doctor or stranger, or something that is quickest by phone, such as blocking a lost card or "
+            "booking a doctor",
     "make": "Something an assistant could write or prepare on paper: an outline, a plan, a list, notes, a "
             "presentation, a budget or a first draft",
     "do": "Something only the person can do: studying, reading, writing their own schoolwork, paying, buying, "
-          "searching, applying, cleaning, exercise, going somewhere",
-    "drop": "It doesn't help to solve the problem: it only waits, repeats another step, works against what they "
-            "want, or is about something that they never mentioned",
+          "phoning family or a friend, searching, applying, cleaning, exercise, going somewhere, or reading and answering messages that the "
+          "assistant hasn't seen",
+    "drop": "It doesn't help to solve the problem: it only waits, repeats another step, only turns up at an "
+            "appointment, works against what they want, or is about something that they never mentioned",
 }
 PROBLEMS = (
     "Copy out each separate problem in what I say, one line for each, with its day, its details and why it is a "
@@ -127,7 +200,9 @@ PARTS = (
     "3. Minutes, from 5 to 60. If I have several chapters, rooms or sections, each one is a part.\n"
     "4. The last day it must be ready, the way I said it, or none. It is a weekday, a date such as 12 March, "
     "today, tomorrow or day after tomorrow. An exam, a deadline or an appointment is not a part.\n"
-    "For something I have to give, write or present, prepare it first. If one part is enough, such as paying a "
+    "For something I have to give, write or present, prepare it first. If something on paper would help me, such as a "
+    "meal plan, a budget, a packing list, a shopping list or answers to practise, then making it is the first part. "
+    "If one part is enough, such as paying a "
     "bill, write only that one. "
     "Add only what is needed to solve it, and never waiting or asking for more time. The first part is "
     "small. Write parts 2 to 4 in English. Write only the lines.")
@@ -137,22 +212,36 @@ TIMES = (
     "I can only do it after 8 at night = free | 20:00 | 23:00\n"
     "move it all to the afternoon = free | 12:00 | 17:00\n"
     "You work until 5 = free | 17:00 | 21:00\n"
+    "a test on Monday, and I'm at the office till 4 every day = free | 16:00 | 21:00\n"
     "not tonight = busy | today\n"
     "I'm away on Thursday = busy | Thursday\n"
     "I see Dr Khan on Monday at 4 = at | See Dr Khan | Monday | 16:00\n"
     "ring my aunt, and a class today at 5 = at | Class | today | 17:00\n"
+    "I hand in my design tomorrow at 9 am = at | Hand in the design | tomorrow | 09:00\n"
+    "I have an hour tonight = NONE, because they do have time\n"
     "my report is due on Friday = NONE, because that is only a deadline\n\n"
     "free is for hours when I have time, busy for a day when I have none, and at for an appointment or meeting "
     "with a day and a time that I gave. Write only the lines, or NONE.")
+
+
+def after_work(text):
+    """The hour at which they are free, from "I'm in the office till 6". The model often misses this one."""
+    found = re.search(r"\b(?:work|office|college|school|class|classes|job|shift|duty)\b[^.,;\d]{0,20}"
+                      r"(?:\btill|\buntil|\bto|\bends? at|\bover at)\s+(\d{1,2})(?:[:.]\d\d)?\s*(pm)?\b(?!\s*(?:st|nd|rd|th|jan|feb|"
+                      r"mar|apr|may|jun|jul|aug|sep|oct|nov|dec|am|page|chapter|people))", text.lower())
+    hour = int(found[1]) if found else 0
+    hour += 12 if 0 < hour < 9 or (hour < 12 and found and found[2]) else 0
+    return hour if 12 <= hour < DAY_ENDS else None
 
 
 def true_times(answer, problem):
     """Keep only the times that they really said. The model takes a deadline for a busy day, and
     sometimes makes up an hour, so the hour must be in their own words."""
     said = {int(number) % 12 for number in re.findall(r"\d{1,2}", problem)}
-    lines, questions, sure = [], [], []
+    lines, questions, sure, seen = [], [], [], set()
     for line in everyday.clean_lines(answer):
         name, *cells = [cell.strip() for cell in line.split("|")]
+        cells = [*cells[:-2], everyday.english_day(cells[-2]), cells[-1]] if name.lower() == "at" and len(cells) > 1 else cells
         name, hour = name.lower(), re.match(r"(\d{1,2}):", cells[-1] if name == "at" and cells else
                                             cells[0] if cells else "")
         named = re.search("morning|afternoon|evening|night|subah|dopahar|shaam|raat|सुबह|दोपहर|शाम|रात",
@@ -164,6 +253,12 @@ def true_times(answer, problem):
             pieces = re.split(r"[,.;।]|\band\b|\balso\b|\baur\b|और", problem)
             own = next((piece.strip() for piece in pieces
                         if any(int(n) % 12 == int(hour[1]) % 12 for n in re.findall(r"\d{1,2}", piece))), cells[0])
+            if tuple(cells[1:]) in seen:
+                continue
+            seen.add(tuple(cells[1:]))
+            if re.search(r"\b(submi|due|deadline|hand|last date)", own.lower()):  # not an appointment
+                sure.append(" | ".join(["due", *cells[1:]]))
+                continue
             line = " | ".join(["at", own, *cells[1:]])
         if name == "free" and len(cells) == 2:  # they named the hour or the part of the day themselves
             sure.append(line)
@@ -174,7 +269,8 @@ def true_times(answer, problem):
             lines.append(line)
             questions.append(question)
     answers = questions and coach.pick_each(questions, f"The person said: {problem}", {
-        "yes": "Yes", "no": "No, or it is only a deadline, a due date or an exam day"}, 0.5)
+        "yes": "Yes", "no": "No, or it is only a deadline, an exam day, or the time by which something must be handed in, sent or "
+              "paid"}, 0.5)
     return "\n".join(sure + [line for line, answer in zip(lines, answers or []) if answer == "yes"])
 
 
@@ -183,9 +279,11 @@ def names_problem(text):
     if MOCK or budget.used_up():
         return coach.is_task(text)
     return coach.pick("Does this person name something that has to be done, solved or arranged?", text[:3000], {
-        "yes": "Yes: a task, chore, deadline, goal, conflict or practical problem, even in one word such as essay",
-        "no": "No: only a feeling such as being sad or lonely, a greeting, small talk, a question about the "
-              "app, or random letters"}, sure=0.6) != "no"
+        "yes": "Yes: a task, chore, deadline, goal, appointment or practical problem, a fight, someone who annoys "
+               "them, or too little money, food or time. One word such as essay or bank is enough",
+        "no": "No: only a feeling such as being sad or lonely, a greeting, thanks, small talk, a question about "
+              "the app, random letters, or so vague that nobody could help, such as everything or life"},
+        sure=0.8) != "no"
 
 
 def from_example(line, problem):
@@ -210,7 +308,7 @@ def read_parts(answer):
         cells = [cell.strip() for cell in line.split("|")]
         if len(cells) == 4 and cells[0] and cells[1].lower() in KINDS:
             minutes = re.search(r"\d+", cells[2])
-            parts.append({"what": cells[0].strip(" ."), "kind": cells[1].lower(), "day": cells[3], "time": "none",
+            parts.append({"what": cells[0].strip(" ."), "kind": cells[1].lower(), "day": everyday.english_day(cells[3]), "time": "none",
                           "about": "", "minutes": min(60, max(5, int(minutes.group()))) if minutes else 25})
     return parts[:8]
 
@@ -225,6 +323,8 @@ def read_times(answer):
             hours = [re.match(r"(\d{1,2}):", cell) for cell in cells]
             if all(hours) and int(hours[0][1]) < int(hours[1][1]) <= 24:
                 free = int(hours[0][1]), int(hours[1][1])
+        elif name.lower() == "due" and len(cells) == 2:  # not in their day, but everything must be ready by then
+            appointments.append({"what": "", "about": "", "kind": "due", "minutes": 0, "day": cells[0], "time": cells[1]})
         elif name.lower() == "at" and len(cells) == 3 and re.fullmatch(r"\d{1,2}:\d\d", cells[2]):
             appointments.append({"what": cells[0], "about": "", "kind": "fixed", "minutes": 30, "day": cells[1],
                                  "time": cells[2]})
@@ -237,14 +337,18 @@ def make_schedule(parts, free, busy, others=(), start=None):
     today = start or now()
     taken = [(datetime.fromisoformat(other["start"]), other["minutes"]) for other in others]
     closed = {day.date() for name in busy if (day := everyday.find_day(name, today, 23, 59))}
-    placed, waiting = [], []
-    for part in parts:
+    placed, waiting, limits = [], [], {}  # limits: for some days, the hour at which things must be ready
+    for step, part in enumerate(parts):
         exact = re.fullmatch(r"(\d{1,2}):(\d\d)", part["time"])
         hour, minute = (int(exact[1]) % 24, int(exact[2]) % 60) if exact else (DAY_STARTS, 0)
         day = everyday.find_day(part["day"], today, hour, minute)
         if exact and not day:
             day = everyday.find_day("today", today, hour, minute)
-        part = {"id": uuid.uuid4().hex, "moved": 0, "late": False, "starter": "", "by": None,
+        if day and part["kind"] in ("fixed", "due"):
+            limits[day.date().isoformat()] = min(day, limits.get(day.date().isoformat(), day))
+        if part["kind"] == "due":
+            continue
+        part = {"id": uuid.uuid4().hex, "step": step, "moved": 0, "late": False, "starter": "", "by": None,
                 **{key: part[key] for key in ("what", "kind", "minutes", "about")}}
         if day and (exact or part["kind"] == "fixed"):  # they said exactly when
             part["start"], part["exact"] = day.isoformat(), True
@@ -253,20 +357,28 @@ def make_schedule(parts, free, busy, others=(), start=None):
         else:
             part["exact"], part["by"] = False, day and day.date().isoformat()
             waiting.append(part)
-    # Spread things out if that is in time. If not, fill the days
-    for most in (MOST_A_DAY, 99):
-        result = fit_in(waiting, taken, free, closed, today, most)
+    # Spread things out if that is in time. If not, fill the days, and in the end also use the late
+    # evening. Never use a day on which they have no time: then it is late, and we say so
+    for most, hours in ((MOST_A_DAY, free), (99, free), (99, (free[0], max(free[1], 23)))):
+        result = fit_in(waiting, taken, hours, closed, today, most, limits)
         if not any(part["late"] for part in result):
             break
     return sorted(placed + result, key=lambda part: part["start"])
 
 
-def fit_in(waiting, taken, free, closed, today, most):
+def fit_in(waiting, taken, free, closed, today, most, limits=None):
     """Put each part into the first gap that is long enough."""
     taken, result, counts = list(taken), [], {}
     # The next five minutes, so 14:41 becomes 14:45
     earliest = today.replace(second=0, microsecond=0) + timedelta(minutes=-today.minute % 5)
-    order = sorted(waiting, key=lambda part: part["by"] or "9999")  # what is due first goes first
+    first_day = earliest.date().isoformat()
+    # What is due first goes first. A part that others wait for, such as updating the CV before sending it, is
+    # as urgent as they are
+    urgent, soonest = {}, {}
+    for part in reversed(waiting):
+        same = part["about"] or part["id"]
+        urgent[part["id"]] = soonest[same] = min(part["by"] or "9999", soonest.get(same, "9999"))
+    order = sorted(waiting, key=lambda part: urgent[part["id"]])
     for part in order:
         length, start = timedelta(minutes=part["minutes"]), earliest
         while (start.hour < free[0] or start + length > start.replace(hour=0, minute=0) + timedelta(hours=free[1])
@@ -275,8 +387,9 @@ def fit_in(waiting, taken, free, closed, today, most):
                       for other, minutes in taken)):
             start += timedelta(minutes=5)
         # It must be ready the day before, or on the day itself if that is today
-        last = part["by"] and max(part["by"], earliest.date().isoformat())
-        late = bool(last) and start.date().isoformat() > last
+        last = part["by"] and max(part["by"], first_day)
+        ready = (limits or {}).get(last)  # an interview at 10 needs everything done before 10
+        late = bool(last) and (start.date().isoformat() > last or bool(ready) and start + length > ready)
         result.append({**part, "start": start.isoformat(), "late": late})
         taken.append((start, part["minutes"]))
         counts[start.date()] = counts.get(start.date(), 0) + 1
@@ -300,7 +413,7 @@ def change(request, schedule):
         appointments, free, busy = [], (DAY_STARTS, DAY_ENDS), ["today"] if "tonight" in request else []
     else:
         appointments, free, busy = read_times(true_times(everyday.ask(TIMES, request, max_words=80), request))
-    for new in appointments:
+    for new in [new for new in appointments if new["kind"] == "fixed"]:
         # The part that shares the most words with what they said
         words = set(re.findall(r"\w{3,}", request.lower())) - {"the", "and", "for", "move", "put"}
         shared = lambda part: len(words & set(re.findall(r"\w{3,}", part["what"].lower())))
@@ -311,14 +424,17 @@ def change(request, schedule):
                 match.update(start=when.isoformat(), exact=True, late=False)
         else:
             fixed += make_schedule([new], free, busy, schedule)
-    if appointments:
+    if any(new["kind"] == "fixed" for new in appointments):
         return sorted([part for part in loose + fixed], key=lambda part: part["start"])
     if not busy and free == (DAY_STARTS, DAY_ENDS):  # they want other parts, not other times
+        if MOCK or budget.used_up():
+            return schedule
         new = split_one(request, "", as_lines(loose))
         for part in new:
             part["about"] = next((old["about"] for old in loose if old["what"] == part["what"]), request)
         return keep_work(make_schedule(new, free, busy, fixed), loose) + fixed
-    again = [{**part, "day": day_name(part["by"]), "time": "none"} for part in loose]
+    again = [{**part, "day": day_name(part["by"]), "time": "none"}
+             for part in sorted(loose, key=lambda part: part.get("step", 0))]  # in the order they belong in
     return sorted(keep_work(make_schedule(again, free, busy, fixed), loose) + fixed, key=lambda p: p["start"])
 
 
@@ -340,26 +456,34 @@ def move(part, schedule, today=None):
     part = {**part, "moved": part["moved"] + 1, "exact": False}
     if part["moved"] >= 3:  # it was probably too big
         part["minutes"] = min(part["minutes"], 15)
-    others = [other for other in schedule if other["id"] != part["id"]]
-    taken = [(datetime.fromisoformat(other["start"]), other["minutes"]) for other in others]
-    moved = fit_in([part], taken, (DAY_STARTS, DAY_ENDS), set(), today + timedelta(hours=2), 99)[0]
-    return sorted([*others, moved], key=lambda other: other["start"]), moved
+    going = [part]
+    for _ in range(2):
+        others = [other for other in schedule if other["id"] not in {one["id"] for one in going}]
+        taken = [(datetime.fromisoformat(other["start"]), other["minutes"]) for other in others]
+        moved = fit_in(going, taken, (DAY_STARTS, DAY_ENDS), set(), today + timedelta(hours=2), 99)
+        # What builds on it goes along: nobody can practise a speech before it is written
+        going += [other for other in others if part["about"] and other["about"] == part["about"] and not other["exact"]
+                  and other.get("step", -1) > part.get("step", 0) and other["start"] < moved[0]["start"]]
+        if len(going) == 1:
+            break
+    return (sorted([*others, *moved], key=lambda other: other["start"]),
+            next(other for other in moved if other["id"] == part["id"]))
 
 
-def what_now(said):
-    """What they mean when they talk about their schedule or the part they are doing."""
+def what_now(said, plan=""):
+    """What they mean when they talk about their schedule or the part they are doing. plan is what is on it."""
     if MOCK or budget.used_up():
         for word, result in (("done", "done"), ("later", "later"), ("stuck", "stuck"), ("new:", "problem")):
             if word in said.lower():
                 return result
         return "change"
-    return coach.pick("An assistant made this person a schedule or a first draft. What do they want now?", said[:2000], {
+    return coach.pick("An assistant made this person a schedule or a first draft. What do they want now?", f"On it:\n{plan[:1500]}\n\nNow they say: {said[:2000]}", {
         "done": "They say that something on it is finished, paid, sent or not needed any more",
-        "later": "They can't or don't want to do it now, are too tired or busy, or want it another time, "
+        "later": "They can't or don't want to do it now, are too tired or busy, or want it or a reminder another time, "
                  "without saying when",
         "change": "They want something in it different: another time, day, order, length, tone, language or part",
         "stuck": "They have a question about the work itself, don't understand it, or something doesn't work",
-        "problem": "They tell about another problem or task that is not part of it yet",
+        "problem": "They tell about another problem or task, and nothing like it is on it yet",
     }, sure=0.4) or "change"
 
 
@@ -416,40 +540,48 @@ def do_it(part, reference="", so_far="", wish="", language=None, facts=""):
                 "Afterwards: What changed because of it?\nMy view: Was it worth it?\n\n"
                 "Never ask about the task, such as when it is due or what I have done.")
     else:
-        said = ("Do this for me now. Give me the thing itself, ready to use, such as the outline, the list, the "
-                "plan or the first draft, in at most 120 words. Use only what I told you, and never write that "
-                "something happened that I didn't mention. For a name, a number or an amount that I didn't "
-                "give, leave a gap like ___.")
+        said = ("Do this for me now. Give me the finished thing, ready to use: the list, the plan or the first "
+                "draft, in at most eight short lines. Fill it with your own good ideas that fit me, so that it is useful right "
+                "away. For something to present or write, that is the title of each part and what it says. For a habit or "
+                "a trip, it is what to do on each day. For shopping, it is what to buy. Stop when it is complete, with no "
+                "tips or notes after it. But never make up a fact about me, such as "
+                "my job, my past, a name or something that happened. If it needs one, leave a gap like ___, at most "
+                "three times. Never say what I have or don't have yet, and add nothing medical or legal, such as a "
+                "test or a medicine. If I gave an amount of money or a day, stay within it.")
     said += (" It is only for this part, so leave out my other problems. Never tell me how to do it or what to "
              "do next, and don't talk about it. Write only the thing.")
-    request = f"The part to do: {what}\nWhat I said about it: {problem}"
+    request = f"The part to do: {what}\nWhat I said about it: {problem}\nToday is {now():%A}."
     if facts and kind == "make":
         request += f"\nWhat you know about me. Leave it out unless it changes this part:\n{facts}"
     if so_far:
         request += f"\n\nWhat you made so far:\n{so_far}\n\nWhat I want now: {wish}\nWrite the whole thing again."
     made = everyday.ask(said, request, reference, max_words=170, language=language)
-    if not is_right(made, request):
-        print("It gave advice or made something up, so asking again")
-        made = everyday.ask(said + " Your last try gave advice, or said that something happened which I never "
-                            "told you. Make the thing itself, from only my words.", request,
-                            reference, max_words=170, language=language, think="low")
+    chance = how_right(made, request)
+    if chance < 0.5:
+        print("It gave advice, made something up or left it empty, so asking again")
+        again = if_possible(lambda: everyday.ask(said + " Your last try was advice, was mostly empty, or said something about me that I "
+                             "never told you.", request, reference, max_words=170, language=language))
+        made = again if again and how_right(again, request) > chance else made
     made = re.sub(r"(?im)^heading \w+:?\s*\n?", "", made.replace("**", ""))
-    made = re.sub(r"(?im)^\W*(note\b|<|here is|here's|you need to|fill in).*$\n?", "", made)
+    made = re.sub(r"(?im)^\W*(note\b|<|here is|here's|you need to|fill in|(use|leave|keep) .{0,12}gap).*$\n?", "", made)
     made = re.sub(r"^.*=\s*\n", "", made.strip())  # it copies the first line of our example
     made = re.sub(r"\n\s*\n", "\n" if school or kind == "call" or made.count("\n\n") > 4 else "\n\n", made)
     made = re.sub(r"(?im)^\W*gap\W*_*\W*$\n?", "", made)
-    return re.sub(r"(?:^\W*_{2,}\W*$\n?){3,}", "___\n___\n", made, flags=re.M).strip()  # two gaps are enough
+    # Two gaps in a row are enough
+    return re.sub(r"(?:^\W*_{2,}[^\n]{0,20}$\n?){3,}", "___\n___\n", made, flags=re.M).strip()
 
 
-def is_right(made, request):
-    """False if it is advice instead of the thing they need, or says something about them that they
-    never said."""
-    return coach.pick(
-        "Someone asked an assistant to make something for them. What is wrong with it?",
+def how_right(made, request):
+    """How likely it is that this is the thing they need: not advice, not empty, and nothing in it that they never
+    said. If Prism is busy, trust it."""
+    chances = coach.pick_each(
+        ["Someone asked an assistant to make something for them. What is wrong with it?"],
         f"{request}\n\nThey got:\n{made[:3000]}",
         {
-            "fine": "Nothing: it is the thing itself or a start of it, such as a text, list, outline, plan, "
-                    "script or questions. Gaps to fill in, headings and ideas are fine",
+            "fine": "Nothing: it is the thing itself or a good start of it, such as a text, list, outline, plan, "
+                    "script or questions. A few gaps to fill in, headings and ideas are fine",
             "advice": "It tells them how to do it themselves, gives orders, or only promises to do it",
+            "empty": "It is hardly any use: mostly gaps, or it only repeats what they said",
             "made_up": "It claims that something happened to them, or was said or done, that they never told",
-        }) not in ("advice", "made_up")
+        }, chance_of="fine")
+    return chances[0] if chances else 0.5

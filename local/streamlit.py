@@ -50,10 +50,10 @@ class Run:
         self.stack, self.used = [self.root], {}
 
 
-def add(kind, **more):
+def add(piece_type, /, **more):  # the / lets a piece have its own "kind", such as a warning
     if now.run.session.stopped:  # they did something else meanwhile
         raise Stop
-    piece = {"t": kind, **{key: value for key, value in more.items() if value is not None}}
+    piece = {"t": piece_type, **{key: value for key, value in more.items() if value is not None}}
     now.run.stack[-1]["kids"].append(piece)
     return piece
 

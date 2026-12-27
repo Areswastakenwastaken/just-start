@@ -32,6 +32,17 @@ def places():
     return found
 
 
+def why_closed():
+    """If the app is gone, Android knows the reason: a crash, too little memory, or that it hung."""
+    print("Is it running:", adb("shell", "pidof", "app.unstuck").strip() or "no")
+    print("In front:", [line.strip() for line in adb("shell", "dumpsys", "activity", "activities").splitlines()
+                        if "ResumedActivity" in line][:2])
+    print("How it ended:", adb("shell", "dumpsys", "activity", "exit-info", "app.unstuck")[:2500])
+    print("Crashes:", adb("logcat", "-d", "-b", "crash")[-5000:])
+    print("Memory:", adb("shell", "cat", "/proc/meminfo")[:160])
+    print("Last errors:", adb("logcat", "-d", "-t", "300", "*:E")[-5000:])
+
+
 def tap(text, wait=3, tries=20):
     for _ in range(tries):
         match = next((place for place in places() if text.lower() in place[0].lower()), None)
@@ -41,6 +52,7 @@ def tap(text, wait=3, tries=20):
             return
         time.sleep(2)
     shot("not_found")
+    why_closed()
     print("On the screen:", [place[0] for place in places()][:40])
     raise SystemExit(f"Could not find: {text}")
 

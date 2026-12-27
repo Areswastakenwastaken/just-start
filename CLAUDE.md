@@ -75,8 +75,8 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    `art-experiments` branch)
 
 18. The first page fixes problems instead of coaching: the user wants it to do things, not to tell them what
-   to do. `fixer.py` splits a problem up, makes the first part and plans the rest. Python makes the
-   schedule, never the model. Missed things are moved without scolding. Never invent facts in what it
+   to do. `fixer.py` splits a problem up, makes the first part and plans the rest. The model must
+   see the whole problem at once: cut up first, it planned badly. Python makes the schedule, never the model. Missed things are moved without scolding. Never invent facts in what it
    makes, and never answer schoolwork: set up headings with questions. Steps 2 to 7 above now start with
    the "Coach me instead" button. (built, only on the `art-experiments` branch)
 

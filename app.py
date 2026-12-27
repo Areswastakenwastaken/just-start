@@ -477,6 +477,8 @@ def finish(finished, points=store.FINISH_POINTS):
     if finished:
         reward = give_points(points, "You finished the whole task.")
         store.change_todos(remove=[s.get("from_list")])  # if it came from their to-do list
+        if s.get("from_group"):
+            store.save_schedule([part for part in store.load_schedule() if part.get("group") != s.from_group])
     forget_task()
     if reward:
         s.reward = reward
@@ -920,7 +922,7 @@ def part_page():
     if answer:
         with st.spinner("Working on it..."):
             said, s.language = answer
-            wish = fixer.what_now(said)
+            wish = fixer.what_now(said, f"{part['what']}\n{part['starter']}")
             if wish == "done":
                 after_part(finish_part(part))
                 say_ready("One less to worry about.")
@@ -946,9 +948,10 @@ def part_page():
         s.pop("ends_at", None)
         st.rerun()
     if plain_button(right, "Coach me instead"):
-        about = part["about"] or part["what"]
+        about, group = part["about"] or part["what"], part.get("group")
         language = s.get("language", "en-IN")
         forget_task()
+        s.from_group = group  # so that all of it leaves their day when they finish it with the coach
         s.stage, s.want_coach, s.pending = "task", True, ("task", about, language)
         st.rerun()
 
@@ -1007,12 +1010,14 @@ def day_page():
         with st.spinner("Working on it..."):
             said, s.language = answer
             s.note = ""
-            wish = fixer.what_now(said) if schedule else "problem"
+            wish = fixer.what_now(said, "\n".join(part["what"] for part in schedule)) if schedule else "problem"
             finished = [part for part in schedule if everyday.is_done(said, part["what"])] if wish == "done" else []
             if finished:
                 for part in finished:
                     finish_part(part)
                 say_ready("One less to worry about.")
+            elif wish == "done":  # never guess which one, because it would vanish from their day
+                say_ready("Well done! Which one? Tap the tick next to it.")
             elif wish == "problem":
                 if fixer.names_problem(said):
                     fix(said)
@@ -1048,7 +1053,12 @@ def catch_up(messages):
         s.busy, s.catch_warning = [], str(problem)
     s.found = inbox.find_clashes(items, s.busy)
     clashes, scams = sum(bool(item["clash"]) for item in items), sum(item["scam"] for item in items)
-    if not items:
+    serious = next((item["kind"] for item in items if item["kind"] in inbox.SERIOUS), None)
+    s.note = everyday.SCAM_NOTE if scams else ""
+    if serious:
+        text, s.note = everyday.WARNINGS[serious]
+        say_ready(text)
+    elif not items:
         say_ready("Nothing needs you. You're all caught up.")
     elif scams == len(items):
         say_ready("Careful, that looks like a scam. Don't answer it, pay or share a code.")
@@ -1056,7 +1066,6 @@ def catch_up(messages):
         say_ready("Two things are at the same time. I can ask to move one.")
     else:
         say_ready("Here is what matters. I can plan it for you.")
-    s.note = everyday.SCAM_NOTE if scams else ""
 
 
 def plan_found(items):
@@ -1106,9 +1115,9 @@ def catch_page():
                     clash = f" · clashes with {escape(item['clash'])}" if item["clash"] else ""
                     name.html(f'<p class="thing plan-part"><b>{escape(item["what"])}</b>{escape(item["who"])}'
                               f'{when}{clash}</p>')
-                    if item["scam"]:
+                    if item["scam"] or item["kind"] == "threat":
                         continue
-                    label = "Move it" if item["clash"] else "Answer" if item["kind"] == "reply" else "Plan it"
+                    label = "Move it" if item["clash"] else "Answer" if item["kind"] in ("reply", "hurting") else "Plan it"
                     if plain_button(act, label, key=f"act_{item['id']}"):
                         with st.spinner("Working on it..."):
                             if label == "Plan it":
@@ -1118,7 +1127,8 @@ def catch_page():
                             else:
                                 answer_message(item, inbox.ask_to_move(item, s.busy) if item["clash"] else "")
                         st.rerun()
-            rest = [item for item in found if not item["scam"] and item["kind"] != "reply" and not item["clash"]]
+            rest = [item for item in found if not item["scam"] and item["kind"] in ("meeting", "moved", "pay", "deadline")
+                    and not item["clash"]]
             if len(rest) > 1 and st.button("Plan all of it", icon=":material/calendar_add_on:", width="stretch"):
                 plan_found(rest)
                 s.stage, s.note, s.line = "day", "", None
@@ -1195,6 +1205,15 @@ def about_page():
         st.rerun()
 
 
+def finish_chore():
+    """The message is sent, or the reminder is set. Back to the first page."""
+    reward = reward_chore(everyday.KINDS[s.kind][0])
+    store.change_todos(remove=[s.get("from_list")])
+    forget_task()
+    s.reward = reward
+    st.rerun()
+
+
 def everyday_page():
     """Help with a chore. They pick one, then say it or show it, and then the answer is here."""
     kind, result = s.get("kind"), s.get("result")
@@ -1226,6 +1245,14 @@ def everyday_page():
     if answer:
         with st.spinner("Working on it..."):
             said, s.language = answer
+            wish = everyday.next_wish(said, result) if result and kind == "message" else "change"
+            if wish == "done":
+                finish_chore()
+            if wish == "new":  # it doesn't belong in the message, so start with it on the first page
+                language = s.language
+                forget_task()
+                s.stage, s.pending = "task", ("task", said, language)
+                st.rerun()
             s.kind = kind or everyday.which_kind(said)
             if s.kind:
                 help_out(said)
@@ -1239,16 +1266,12 @@ def everyday_page():
             s.stage = "task" if kind == "todo" else "everyday"
             st.rerun()
         if result and plain_button(done, "Done, thanks"):
-            reward = reward_chore(everyday.KINDS[kind][0])
-            store.change_todos(remove=[s.get("from_list")])
-            forget_task()
-            s.reward = reward
-            st.rerun()
+            finish_chore()
 
 
 def show_care(language):
     """They may be thinking about hurting themselves, so drop the task and show real help."""
-    if "position" in s:
+    if "position" in s and "step" in s:  # a finished chore has no step
         store.finish_session(s.position, s.step, None)
     forget_task()
     s.stage, s.strictness, s.language = "care", 0, language

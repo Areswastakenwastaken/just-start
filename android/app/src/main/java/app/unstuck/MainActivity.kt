@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Base64
+import android.util.Log
 import android.webkit.*
 import androidx.core.content.FileProvider
 import com.chaquo.python.Python
@@ -39,6 +40,13 @@ class MainActivity : Activity() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     if (request.url.host == "127.0.0.1") return false
                     outside(request.url.toString())             // every other page opens in its own app
+                    return true
+                }
+
+                /** The part that draws the page has crashed. Without this, Android closes the whole app. */
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    Log.e("Unstuck", "The page stopped. Crashed: ${detail.didCrash()}")
+                    if (System.currentTimeMillis() - lastCrash > 60_000) { lastCrash = System.currentTimeMillis(); recreate() } else finish()
                     return true
                 }
             }
@@ -98,6 +106,8 @@ class MainActivity : Activity() {
         if (uri.scheme !in listOf("https", "tel", "mailto")) return
         try { startActivity(Intent(if (uri.scheme == "tel") Intent.ACTION_DIAL else Intent.ACTION_VIEW, uri)) } catch (_: ActivityNotFoundException) {}
     }
+
+    private companion object { var lastCrash = 0L }
 
     /** What the page can ask the phone to do. page.html calls these as window.Phone. */
     inner class Bridge {

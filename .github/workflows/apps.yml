@@ -63,11 +63,12 @@ jobs:
 
   release:
     needs: [android, windows]
+    if: always() && needs.windows.result == 'success'  # an Android app that failed its trial is left out
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
       - uses: actions/download-artifact@v4
-      - env: { GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}" }
+      - env: { GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", PHONE: "${{ needs.android.result == 'success' && 'android/Unstuck.apk' || '' }}" }
         run: |
           gh release delete apps --repo "$REPO" --cleanup-tag --yes || true
-          gh release create apps android/Unstuck.apk windows/Unstuck.exe --repo "$REPO" --target "$GITHUB_SHA" --prerelease --title "Unstuck for Android and Windows" --notes "Download Unstuck.apk on an Android phone, or Unstuck.exe on Windows. You need your own Sarvam API key, or press Try it without a key."
+          gh release create apps $PHONE windows/Unstuck.exe --repo "$REPO" --target "$GITHUB_SHA" --prerelease --title "Unstuck for Android and Windows" --notes "Download Unstuck.apk on an Android phone, or Unstuck.exe on Windows. You need your own Sarvam API key, or press Try it without a key."

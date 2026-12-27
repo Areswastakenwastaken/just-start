@@ -158,7 +158,7 @@ def look_over(paper):
     """What kind of paper or message this is: scam, hurting, threat, fine, or None if unsure."""
     if MOCK or budget.used_up():
         return "scam" if "otp" in paper.lower() else "fine"
-    return coach.pick(
+    found = coach.pick(
         "What is this paper or message that someone received?", paper[:4000],
         {
             "scam": "A trick to get money, codes or bank details. It scares, rushes or tempts the "
@@ -174,6 +174,9 @@ def look_over(paper):
                     "report, invitation, notes or chat, even with a due date or a warning in it. "
                     "Jokes and exaggeration such as dying of boredom are also this",
         }, sure={"scam": 0.7, "hurting": 0.5, "threat": 0.5, "fine": 0.5})
+    # Blackmail also asks for money, but then the police matter more than the bank
+    blackmail = re.search(r"\b(your|ur)\b.{0,25}\b(photo|video|pic|nude|secret)", paper.lower())
+    return "threat" if found == "scam" and blackmail else found
 
 
 def is_schoolwork(text):
@@ -232,6 +235,13 @@ def asked_language(request):
     return None if choice == "not_said" else choice
 
 
+def is_english(text):
+    """False for Hinglish, which has the same letters."""
+    return coach.pick("Which language is this in?", text[:2000], {
+        "english": "English, maybe with an Indian name or a word such as mummy in it",
+        "mixed": "Hindi or another Indian language in English letters, or a mix with English"}, sure=0.7) == "english"
+
+
 def who_and_what(request, language=None):
     """A complaint about the landlord must go to the landlord, and say you. So first work out who gets
     the message and what it asks of them."""
@@ -266,7 +276,7 @@ def write_message(request, file="", before="", grumble=False):
     language = asked_language(request)
     if not language and not file and not before:  # Hindi words get a Hindi message
         names = {code: name for name, code in LANGUAGES.items() if code != "en-IN"}
-        language = names.get(written_language(request))
+        language = names.get(written_language(request)) or ("English" if is_english(request) else None)
     said = (
         "Write the message that I want to send, as me. It goes straight to the person or people I name, "
         "so speak to them, and say you when you mean them. "
@@ -277,7 +287,8 @@ def write_message(request, file="", before="", grumble=False):
         "hard, that is only for you, so leave it out.\n"
         "Keep it as short as a normal text message, warm and natural, the way people really write to "
         "someone like that. Greet them by name if I gave it. If not, just write Hi, or Namaste in "
-        "Hindi, and never what they are to me, such as landlord or sister. If I turn something down, be kind about "
+        "Hindi, and never what they are to me, such as landlord or friend. Only for my own mother, father or "
+        "grandparents, use the word that children call them in that language. If I turn something down, be kind about "
         "it. If I am angry, stay polite: say what I need, and not what they did to me.\n"
         "For a complaint or a refund, say what happened and what I want them to do.\n"
         + ("This is an email, so the first line is Subject: and a short subject.\n" if is_email else "")
@@ -296,6 +307,19 @@ def write_message(request, file="", before="", grumble=False):
     # It sometimes adds a subject to a normal message, or a line with only [number] in it
     message = re.sub(r"(?m)^\W*\[[^\]]*\]\W*$", "", message)
     return (message if is_email else re.sub(r"^Subject:.*\n+", "", message)).strip()
+
+
+def next_wish(said, message):
+    """They have a message, and say something more. Returns "change", "done" or "new"."""
+    if MOCK or budget.used_up():
+        return "done" if said.lower().strip(" .!") in ("done", "sent it") else "change"
+    return coach.pick("An assistant wrote a message for someone. What do they say now?",
+                      f"The message:\n{message[:1500]}\n\nNow they say: {said[:1000]}", {
+        "change": "What should be different in the message: its words, tone, length or language, something to take out, "
+                  "or one more thing to say in it",
+        "done": "It is sent or finished, or they thank for it",
+        "new": "Something that has nothing to do with this message: a reminder, a message to someone else, another task "
+               "or another problem"}, sure={"change": 0, "done": 0.7, "new": 0.7}) or "change"
 
 
 def adds_something(request, file, before, message):
@@ -501,6 +525,13 @@ def in_plain_words(text):
         times = zip(found.groups(), ("in the morning", "at noon", "at night"))
         return " and ".join(f"{number} {time}" for number, time in times if number != "0")
 
+    def short_date(found):  # "on 3/1", but not 1/2 cup or 24/7
+        try:
+            return f"{found[1]} {int(found[2])} {datetime(2024, int(found[3]), int(found[2])):%B}"
+        except ValueError:
+            return found.group()
+
+    text = re.sub(r"(?i)\b(on|by|due|before|till|until|from) (\d{1,2})/(\d{1,2})\b(?![/\d])", short_date, text)
     text = re.sub(r"(?<![\d-])([0-3])-([0-3])-([0-3])(?![\d-])", doses, text)
     text = re.sub(r"\b(\d{1,2})([-/.])(\d{1,2})\2(20\d\d|(?<=[-/])\d\d)\b", date, text)
     return re.sub(r"(?:\bRs\.?|\bINR|₹)\s*(\d[\d,]*(?:\.\d+)?)(?:/-)?(\s*(?:lakhs?|lacs?|crores?)\b)?",
@@ -553,6 +584,8 @@ def sort_out(request, file="", have=(), language=None):
 
 
 def is_done(request, thing):
+    if MOCK or budget.used_up():
+        return "done" in request.lower() and thing.lower() in request.lower()
     return coach.pick(
         f'This was on someone\'s to-do list: "{thing}". Do they say that it is done?', request[:2000],
         {"yes": "They say that they did it, finished it or don't need to do it any more",
@@ -625,7 +658,7 @@ def read_reminders(answer, today, early="0", old_days=()):
         if what.lower().startswith("remind me"):  # that is how to do it, not a thing to remember
             continue
         what, repeat = what.strip(" ."), repeat.lower()
-        if re.fullmatch(r"\+\d+", time):  # 20 minutes from now
+        if re.fullmatch(r"\+\d{1,6}", time):  # 20 minutes from now
             found.append((today + timedelta(minutes=int(time)), repeat, what))
             continue
         exact = re.fullmatch(r"(\d{1,2}):(\d\d)", time)
@@ -660,7 +693,7 @@ def find_day(text, today, hour, minute):
                   r"october|november|december))", r"\2 \1", text)
     text = re.sub(r"^[a-z]+day (?=\d)|(?<=^\d) [a-z]+day$|(?<=^\d\d) [a-z]+day$", "", text)
     start = today.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    if text in SOON or re.fullmatch(r"\+\d+", text):
+    if text in SOON or re.fullmatch(r"\+\d{1,4}", text):
         day = start + timedelta(days=SOON.get(text) if text in SOON else int(text))
         return day if day > today else day + timedelta(days=1)  # 11 am has passed, so tomorrow
     for number in range(366 * 3):  # look at one day after another until one fits
@@ -672,10 +705,21 @@ def find_day(text, today, hour, minute):
     return None
 
 
+def english_day(text):
+    """find_day() knows English, and a few Hindi words. শুক্রবার has to be translated first."""
+    if text.isascii() or text.lower().strip() in SOON or MOCK or budget.used_up():
+        return text
+    try:
+        return translate(text, "English").strip(" .").removeprefix("by ")
+    except Exception as error:
+        print("Could not translate a day:", error)
+        return text
+
+
 def go_back(day, early):
     """The same time, but this long before: 2 days, 1 week or 6 months."""
     number, unit = re.search(r"\d+", early), early.lower()
-    number = int(number.group()) if number else 0
+    number = min(int(number.group()), 999) if number else 0
     if "month" in unit or "year" in unit:
         months = day.year * 12 + day.month - 1 - number * (12 if "year" in unit else 1)
         # The 31st of a shorter month becomes the 28th, which every month has
@@ -748,6 +792,20 @@ def names_food(request):
     }, sure=0.5) != "no"
 
 
+# What people leave out. The model knows the words, but forgets what they mean
+DIETS = {
+    r"\bjain|जैन": "A Jain eats no meat, fish, egg, onion, garlic, potato, carrot, radish, beetroot or other root",
+    r"\bvegan": "A vegan eats no meat, fish, egg, milk, curd, paneer, butter, ghee or honey",
+    r"\bveg\b|vegetarian|शाकाहारी": "A vegetarian eats no meat, fish or egg",
+    r"halal|muslim|मुस्लिम": "Halal food has no pork and no alcohol",
+    r"diabet|sugar patient|शुगर|मधुमेह": "Someone with diabetes needs a meal without sugar, jaggery, honey or a lot of rice",
+    r"lactose": "Someone who is lactose intolerant has no milk, curd, paneer, cheese, cream or butter",
+    r"gluten|coeliac|celiac": "Someone without gluten has no wheat, roti, bread, maida, semolina, pasta or noodles",
+    r"nut allerg|allerg\w* to nuts|peanut": "Someone with a nut allergy has no peanuts, cashews, almonds or other nuts, "
+                                              "unless they only say that they have peanuts at home",
+}
+
+
 def plan_meal(request, file="", before="", language=None):
     """Returns the meal and the shopping list."""
     if MOCK or budget.used_up():
@@ -765,6 +823,9 @@ def plan_meal(request, file="", before="", language=None):
         "Then a line with only the word SHOPPING, in English capitals. Under it, write each food in the "
         "dish that I didn't say I have, one on each line, or NONE. Oil, salt, water, sugar and common "
         "spices don't count.")
+    rules = "\n".join(rule for words, rule in DIETS.items() if re.search(words, f"{request} {before}".lower()))
+    if rules:
+        request = f"{request}\n\nKeep to this, for everyone who eats:\n{rules}"
     for think in ("none", "low"):
         answer = ask(said, request, file, before, max_words=170, language=language, think=think)
         safe = is_safe_meal(f"{request} {before}", answer)
@@ -778,7 +839,8 @@ def plan_meal(request, file="", before="", language=None):
     meal, _, shopping = re.sub(r"(?im)^\W*shopping\W*$", "SHOPPING", answer).partition("\nSHOPPING")
     have = f"{request} {file}".lower()
     return meal.strip(), [food for food in clean_lines(shopping)
-                          if food.lower() not in have and food.lower() not in STAPLES][:15]
+                          if food.lower() not in have and food.lower() not in STAPLES
+                          and len(food.split()) < 7][:15]  # longer is a comment, not a food
 
 
 # What every kitchen has, so it doesn't belong on a shopping list
