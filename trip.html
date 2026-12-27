@@ -19,7 +19,7 @@
 precision highp float;
 uniform vec2 screen, middle;             // in screen pixels, y goes down
 uniform float dots, clock, orb;          // picture dots for each pixel, seconds, the room for the star
-uniform float disc, shine, shown, life, glow, swell, sparkle, listen, think, spin, hole, timer;   // glow, swell and sparkle follow the voice. shine and shown fade the star out and the hole in
+uniform float wobble, disc, shine, shown, life, glow, swell, sparkle, listen, think, spin, hole, timer;   // glow, swell and sparkle follow the voice. shine and shown fade the star out and the hole in
 uniform vec3 tint, pulse;                // colour, and a thin ring: how far, how wide, how bright
 uniform vec3 bubble;                     // the supernova: how big, how bright, and how hot
 uniform float gravity;                   // how strongly the black hole bends space right now: the coach's voice
@@ -53,13 +53,27 @@ float corona(vec2 p, float r) {
   float rim = exp(-away * 24.) * (.25 + glow * glow * .75) + exp(-away * 7.) * (.1 + beam * .4) * glow;   // the burning edge
   return (.16 + beam * rays * 1.05) * exp(-away / reach) * glow + haze + rim * mix(.55, 1., life);
 }
-// The middle of the star: a soft, dark grey button. Its face is flat and its edge is round, with light from the top left
+// An invisible circle around the disc, 1.35 times as big, guides the flares. In silence it is perfectly round. The louder the
+// voice, the more it bulges in and out: r = R + bulge. The flares grow out of it, so they move, stretch and lean with it.
+// We draw backwards: for each spot, where in the normal, still flares does its light come from?
+const float R = 1.35, FAR = 2.2;         // no flare reaches further than 2.2 times the disc
+vec2 follow(vec2 p, float r) {
+  float a = atan(-p.y, p.x), t = clock;
+  float bulge = wobble * (.5 * sin(3. * a + t) + .32 * sin(5. * a - 1.3 * t) + .18 * sin(8. * a + 2. * t));
+  float slope = wobble * (2.4 * cos(3. * a + t) + 1.1 * cos(5. * a - 1.3 * t) + .2 * cos(8. * a + 2. * t));    // which way the circle faces here (small ripples count less, or they would tear the flares)
+  float out_ = r - R - bulge;                                                                        // how far this spot is outside the circle
+  if (out_ < 0.) r = 1. + (r - 1.) * (R - 1.) / (R - 1. + bulge);                                    // inside, up to the disc, which stands still
+  else { r = R + out_ / (1. + bulge * 1.8); a += slope * .6 * out_ * out_ / (out_ * out_ + .16); }                  // outside, a flare gets longer or shorter, and leans
+  return r * vec2(cos(a), -sin(a));
+}
+// The middle of the star: a dark grey button. It looks flat, with only a hint of a round edge and light from the top left
 vec3 button(vec2 p, float r) {
   float round_ = clamp((r - .52) / .48, 0., 1.), lean = round_ * round_ * 1.4;                       // how far the surface leans outwards: not at all on the face
   vec3 out_ = vec3(p / (r + .001) * sin(lean), cos(lean)), lamp = normalize(vec3(-.6, -.7, .5));
   float lit = dot(out_, lamp), shine_ = pow(max(dot(out_, normalize(lamp + vec3(0, 0, 1))), 0.), 20.) * soft(.1, .55, round_);
   float grey = .03 + .14 * max(lit, 0.) + .035 * dot(p, vec2(-.6, -.7)) + .15 * shine_ - .05 * round_ * soft(.35, -.5, lit);
-  vec3 paint = vec3(.95, .98, 1.06) * max(grey, .008);
+  grey = .068 + .2 * (grey - .1);                                                                    // almost flat: only a hint of all that
+  vec3 paint = vec3(.95, .98, 1.06) * grey;
   return paint + tint * pow(r, 16.) * (.05 + .1 * glow) * shine;                                     // the light behind it just catches the edge
 }
 // The loudest moments light up one spot on the edge, with a thin streak through it
@@ -223,7 +237,12 @@ void main() {
     float size = orb * disc, r = d / size;
     cover = soft(1. + PX / size, 1. - PX / size, r) * soft(.02, .12, disc);
     face = button(p / size, min(r, 1.)) * cover * (1. - hole);
-    light = corona(p / size, max(r, 1.)) * shine * (1. - cover) + diamond(p / size, cover) * sparkle
+    vec2 still = follow(p, max(r, 1.));
+    float normal = max(length(still), 1.);
+    vec2 way = still / normal; still = way * (1. + (normal - 1.) * 1.6);                // the flares are made smaller, so whole flares fit in, each with its own length
+    float tip = 1.6 + 1.05 * noise(vec3(way * 2.6 + 7.7, clock * .06)) + .32 * (noise(vec3(way * 6.5 + 3.3, clock * .1)) - .5) + (r - normal) * .5;   // long and short ones
+    float end = soft(min(tip, FAR), min(tip, FAR) - .95, r);                           // and no light reaches further than FAR
+    light = (corona(still, length(still)) * shine * (1. - cover) + diamond(p / size, cover) * sparkle) * end
       + glint(p) * exp(-max(r - 1., 0.) * 6.) * .55 * (1. - cover);
   }
 #ifdef FINALE
@@ -374,7 +393,7 @@ function drawStar(t, dt) {
   use(made);
   send("screen", W, H); send("middle", W / 2, orbY); send("dots", view.width / W); send("clock", t % 3600);
   send("orb", Math.max(orbR, 1)); send("disc", orbR < 14 ? 0 : star.disc * (1 + Math.sin(t * 1.3) * .008 + swell * .03));
-  send("life", star.life); send("glow", rest + level * (1.75 - rest) + gravity * .15); send("gravity", gravity < .002 ? 0 : gravity); send("swell", swell);
+  send("life", star.life); send("glow", rest + level * (1.75 - rest) + gravity * .15); send("gravity", gravity < .002 ? 0 : gravity); send("swell", swell); send("wobble", level * (calm ? .18 : .3));
   send("sparkle", smooth(.45, .85, level) * Math.max(speaking, flare > .1 ? 1 : 0) * star.life); send("listen", listen); send("spin", spin); send("think", think);
   send("hole", orbR < 14 ? 0 : hole); send("shine", shine); send("shown", shown * smooth(0, 1, opened)); send("timer", timeLeft ?? -1); send("tint", ...tint);
   drawEnding(since);
