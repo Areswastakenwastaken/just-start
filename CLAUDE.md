@@ -123,8 +123,9 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `budget.py`: counts what Sarvam costs each day in `spending.json` in that folder. After `DAILY_LIMIT` rupees (100
   unless set) everyone gets practice mode until midnight. Every new paid call must add its cost here
 - `rocket.py`: the rocket trip: its list of places and the facts it passes
-- `style.css`: makes the trip fill the window. The coach's words float in the middle, and
-  one small panel below holds the controls.
+- `style.css`: makes the sky fill the window. The coach's words float in the middle, with a slim box for typing and
+  a few small buttons below. Every page is opened from the sidebar (`side_menu` in `app.py`), which folds into icons,
+  or slides away on a small window. A new page or menu item belongs there, not on the first page.
   Keep the page minimal. Colours and font are in `.streamlit/config.toml`
 - `trip.html`: draws and animates the trip as pixel art (JavaScript, shown by `rocket.py`).
   It reads the fuel and the panel's position from the page, so it never reloads.

@@ -57,6 +57,13 @@ def in_front():
                for line in adb("shell", "dumpsys", "activity", "activities").splitlines())
 
 
+def lost_a_part():
+    """True if Android's reason for the last time that our app ended is "dependency died"."""
+    ends = adb("shell", "dumpsys", "activity", "exit-info", "app.unstuck").split("ApplicationExitInfo #")[1:]
+    ours = [end for end in ends if re.search(r"process=app\.unstuck reason", end)]
+    return bool(ours) and "reason=12" in ours[0]
+
+
 def why_closed():
     """If the app is gone, Android knows the reason: a crash, too little memory, or that it hung."""
     print("Is it running:", running() or "no")
@@ -94,6 +101,7 @@ try:
     adb("shell", "input", "text", "my%sgroup%sreport%sis%sdue%son%sFriday")
     tap("Send message", wait=6)
     shot("2_made")
+    tap("Menu")  # everything else is in the sidebar
     tap("My day")
     shot("3_day")
     print("alarms:", adb("shell", "dumpsys", "alarm").count("app.unstuck/.Reminder"))
@@ -101,12 +109,13 @@ try:
         adb("shell", "input", "keyevent", "4")
         time.sleep(4)
         assert in_front(), f"pressing Back {press} time(s) left the app instead of going to the first page"
-        if on_screen("Catch me up"):
+        if on_screen("sorted?"):  # What do you need sorted?
             print("Back works, after pressing it", press, "time(s)")
             break
     adb("emu", "sms", "send", "CityPower", "Your bill of 840 rupees is due on 5 January 2027")
     adb("shell", "cmd", "notification", "allow_listener", "app.unstuck/app.unstuck.Listener")
     time.sleep(3)
+    tap("Menu")
     tap("Catch me up")
     tap("phone's messages", wait=6)
     shot("4_messages")
@@ -115,15 +124,23 @@ try:
         why_closed()
         raise SystemExit("The SMS was not found")
     assert running() == first_run, "the app closed and started again on the way"
-    for number in range(3):  # once it closed right after it started, so start it a few times more
+    number, excuses = 0, 2
+    while number < 3:  # once it closed right after it started, so start it a few times more
         adb("shell", "am", "force-stop", "app.unstuck")
         adb("shell", "am", "start", "-n", "app.unstuck/.MainActivity")
         time.sleep(25)
-        if not running() or not on_screen("Catch me up"):
+        if not in_front() and excuses and lost_a_part():
+            # Android stops every app that uses a part of the system, such as WebView, when that part stops itself.
+            # On this test phone that happens while Google's services are still being set up
+            print("Android stopped a part that the app needs, so trying this start again")
+            excuses -= 1
+            continue
+        number += 1
+        if not running() or not on_screen("sorted?"):
             shot(f"5_start_{number}")
             print("On the screen:", [place[0] for place in places()][:40])
             why_closed()
-            raise SystemExit(f"It did not stay open, start {number + 1} of 3")
+            raise SystemExit(f"It did not stay open, start {number} of 3")
     shot("5_again")
     print("The app works on the phone")
 finally:

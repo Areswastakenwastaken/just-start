@@ -98,7 +98,7 @@ class MainActivity : Activity() {
 
     @Deprecated("The older way is shorter, and still works")
     override fun onBackPressed() {
-        web.evaluateJavascript("(() => { const b = [...document.querySelectorAll('.st-key-panel button')].find(b => /^(arrow_back)?\\s*Back/.test(b.innerText)); if (b) b.click(); return !!b })()") { if (it != "true") moveTaskToBack(true) }
+        web.evaluateJavascript("(() => { const open = document.body.classList.contains('menu-open') && innerWidth < 1060, b = open ? document.getElementById('menu-shade') : document.querySelector('.st-key-back button'); if (b) b.click(); return !!b })()") { if (it != "true") moveTaskToBack(true) }
     }
 
     private fun outside(address: String) {

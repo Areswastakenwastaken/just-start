@@ -94,8 +94,11 @@ rocket.draw(store.points_today(), show_title=s.stage == "task")
 if "reward" in s:
     st.toast(s.pop("reward"), icon=":material/check:")
 
-# The menu shows on every stage, so the language can be changed at any time
-with st.container(key="language"):
+# The sidebar is there on every page. style.css and trip.html fold it away. Its buttons are made in side_menu(),
+# but the language comes first, because everything below needs to know it
+side = st.container(key="sidebar")
+menu = side.container(key="menu")
+with side.container(key="language"):
     st.selectbox("Coach speaks", [SAME_AS_ME, *voice.LANGUAGES], key="coach_language")
 chosen = None if s.coach_language == SAME_AS_ME else s.coach_language
 
@@ -945,12 +948,11 @@ def part_page():
                 coach_says(help_with, spoken=coach.main_point(help_with))
                 s.helping = True
         next_page()
-    left, right = st.columns(2)
-    if plain_button(left, "My day", icon=":material/calendar_today:"):
+    if back_button():  # to their day, where this part is
         s.stage, s.note, s.line, s.audio, s.helping = "day", "", None, None, False
         s.pop("ends_at", None)
         st.rerun()
-    if plain_button(right, "Coach me instead"):
+    if plain_button(st, "Coach me instead"):
         about, group = part["about"] or part["what"], part.get("group")
         language = s.get("language", "en-IN")
         forget_task()
@@ -1031,9 +1033,8 @@ def day_page():
                 store.save_schedule(fixer.change("not today" if wish == "later" else said, schedule))
                 say_ready("I've changed your plan. Have a look.")
         next_page()
-    if plain_button(st, "Back"):
-        forget_task()
-        st.rerun()
+    if back_button():
+        go_to("task")
 
 
 def only_here(works):
@@ -1171,9 +1172,8 @@ def catch_page():
             text = s.pop("reference", "") if said == everyday.PHOTO_ONLY else said
             catch_up(connect.read_chat(text))
         next_page()
-    if plain_button(st, "Back"):
-        forget_task()
-        st.rerun()
+    if back_button():
+        go_to("task")
 
 
 def about_page():
@@ -1214,9 +1214,8 @@ def about_page():
         store.forget_me()
         s.pop("portrait")
         st.rerun()
-    if plain_button(st, "Back"):
-        forget_task()
-        st.rerun()
+    if back_button():
+        go_to("task")
 
 
 def finish_chore():
@@ -1228,31 +1227,55 @@ def finish_chore():
     st.rerun()
 
 
+def go_to(stage, kind=None):
+    """Leave what they were doing, and open another page. A task that was going on counts as stopped."""
+    if "position" in s and "step" in s:
+        store.finish_session(s.position, s.step, None)
+    forget_task()
+    s.stage = stage
+    if kind:
+        s.kind = kind
+    st.rerun()
+
+
+def side_menu():
+    """All the pages, in the sidebar. The one that is open looks different."""
+    planned, todos = len(store.load_schedule()), len(store.load_todos())
+    pages = [("New", "edit_square", "task", None),
+             (f"My day ({planned})" if planned else "My day", "calendar_today", "day", None),
+             (f"My list ({todos})" if todos else "My list", "checklist", "everyday", "todo"),
+             ("Catch me up", "mark_email_unread", "catch", None),
+             *((everyday.KINDS[kind][0], everyday.KINDS[kind][1], "everyday", kind)
+               for kind in ("message", "explain", "remind", "cook")),
+             ("What you know about me", "person", "about", None)]
+    for label, icon, stage, kind in pages:
+        is_open = s.stage == stage and s.get("kind") == kind
+        if menu.button(label, icon=f":material/{icon}:", key=f"page_{kind or stage}", width="stretch",
+                       type="secondary" if is_open else "tertiary"):
+            go_to(stage, kind)
+
+
+def back_button():
+    """A small arrow in the corner, next to the menu."""
+    with st.container(key="back"):
+        return plain_button(st, "Back", icon=":material/arrow_back:")
+
+
 def everyday_page():
     """Help with a chore. They pick one, then say it or show it, and then the answer is here."""
-    kind, result = s.get("kind"), s.get("result")
-    _, _, question, photo, change = everyday.KINDS[kind] if kind else (
-        "", "", "What can I do for you?", "", "")
+    kind, result = s.kind, s.get("result")
+    _, _, question, photo, change = everyday.KINDS[kind]
     if s.get("line"):
         show_coach(s.get("note", ""))
     else:
         show_line(question, note=everyday.PRIVACY if kind in ("explain", "remind") else "")
     with st.container(key="answer"):  # above the box for typing, which belongs near your thumb
-        if not kind:
-            with st.container(key="kinds"):
-                for name, (label, icon, *_) in everyday.KINDS.items():
-                    if plain_button(st, label, icon=f":material/{icon}:"):
-                        s.kind, s.line, s.audio = name, None, None
-                        st.rerun()
-                if plain_button(st, "Back", icon=":material/arrow_back:"):
-                    forget_task()
-                    st.rerun()
-        elif kind == "todo":
+        if kind == "todo":
             show_todos()
         elif result:
             show_result()
     answered = result or (kind == "todo" and store.load_todos())
-    hint = change if answered else "Or type or paste it here" if kind else "Or just tell me"
+    hint = change if answered else "Or type or paste it here"
     # After a warning there is nothing to take a photo of, and one message to answer is enough
     no_photo = answered or s.get("note") or (kind == "message" and "reference" in s)
     answer = get_answer(hint, None if no_photo else photo)
@@ -1267,20 +1290,12 @@ def everyday_page():
                 forget_task()
                 s.stage, s.pending = "task", ("task", said, language)
                 st.rerun()
-            s.kind = kind or everyday.which_kind(said)
-            if s.kind:
-                help_out(said)
-            else:
-                say_ready("I'm not sure which one you need. Pick one.")
+            help_out(said)
         next_page()
-    if kind:
-        back, done = st.columns(2) if result else (st, None)
-        if plain_button(back, "Back"):
-            forget_task()
-            s.stage = "task" if kind == "todo" else "everyday"
-            st.rerun()
-        if result and plain_button(done, "Done, thanks"):
-            finish_chore()
+    if back_button():
+        go_to("task")
+    if result and plain_button(st, "Done, thanks", icon=":material/check:"):
+        finish_chore()
 
 
 def show_care(language):
@@ -1309,6 +1324,8 @@ elif budget.used_up():
 
 # The coach's words go in the middle, and the controls in one small panel underneath.
 # The bar for hearing the line again sits in the bottom right corner.
+if s.stage != "care":  # nothing may distract there
+    side_menu()
 middle = st.container(key="coach")
 star = st.container(key="star_button")
 replay = st.container(key="replay")
@@ -1355,25 +1372,6 @@ with st.container(key="panel"):
                 s.pending = None
                 st.info("Hi! Tell me one thing you've been putting off, big or small, and I'll "
                         "help you start it.")
-            planned = len(store.load_schedule())
-            if planned and st.button(f"My day ({planned})", icon=":material/calendar_today:", width="stretch"):
-                s.stage = "day"
-                st.rerun()
-            catch, chores = st.columns(2)
-            if plain_button(catch, "Catch me up", icon=":material/mark_email_unread:"):
-                s.stage = "catch"
-                st.rerun()
-            if plain_button(chores, "Everyday help", icon=":material/apps:"):
-                s.stage = "everyday"
-                st.rerun()
-            todos = len(store.load_todos())
-            you, mine = st.columns(2) if todos else (st, None)
-            if plain_button(you, "What you know about me", icon=":material/person:"):
-                s.stage = "about"
-                st.rerun()
-            if mine and plain_button(mine, f"My list ({todos})", icon=":material/checklist:"):
-                s.stage, s.kind = "everyday", "todo"
-                st.rerun()
 
         elif s.stage == "catch":
             catch_page()

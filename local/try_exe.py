@@ -55,12 +55,28 @@ def has_webview2():
     return False
 
 
+def open_windows():
+    """The name and the kind of every window that can be seen."""
+    import ctypes
+    from ctypes import wintypes
+    user, found = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    def look(window, _):
+        name, kind = ctypes.create_unicode_buffer(200), ctypes.create_unicode_buffer(200)
+        user.GetWindowTextW(window, name, 200)
+        user.GetClassNameW(window, kind, 200)
+        if user.IsWindowVisible(window) and name.value:
+            found.append((name.value, kind.value))
+        return True
+    user.EnumWindows(look, 0)
+    return found
+
+
 def our_window():
-    """WebView2 tells us on this port which page it shows."""
-    try:
-        return '"title": "Unstuck"' in urllib.request.urlopen("http://127.0.0.1:9333/json", timeout=2).read().decode()
-    except OSError:
-        return False  # it is not open yet
+    """Is there a window of our own, and has WebView2 started to draw in it?"""
+    ours = any(name == "Unstuck" and kind.startswith("WindowsForms") for name, kind in open_windows())
+    return ours and (folder / "webview" / "EBWebView" / "Default").exists()
 
 
 def browser_window():
@@ -72,11 +88,15 @@ def browser_window():
 
 if os.name == "nt":
     name, look = ("The window", our_window) if has_webview2() else ("No WebView2 here, so the Edge window", browser_window)
-    program = start(WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9333")
+    program = start()
     try:
         end = time.time() + 90
         while not look():
-            assert time.time() < end and program.poll() is None, f"{name} did not open. The program ended with {program.poll()}"
+            if time.time() > end or program.poll() is not None:
+                print("Windows:", open_windows())
+                print("Saved:", [str(file.relative_to(folder)) for file in folder.rglob("*")][:40])
+                print(subprocess.run(["tasklist"], capture_output=True, text=True).stdout[-3500:])
+                raise SystemExit(f"{name} did not open. The program ended with {program.poll()}")
             time.sleep(0.5)
         print(name, "works")
     finally:

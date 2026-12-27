@@ -427,6 +427,32 @@ async function readVoice(file) {
   } catch { /* then it just moves gently while the coach speaks */ }
 }
 
+// The sidebar. On a wide window it folds into a strip of icons, and it stays the way they left it. On a small one it
+// slides in over the page, and goes away when they pick something, tap next to it or press Escape
+let menuButton = null;
+const wide = () => W >= 1060;
+function openMenu(open) {
+  const page = parent.document; page.body.classList.toggle("menu-open", open);
+  menuButton.setAttribute("aria-expanded", open); menuButton.title = open ? "Close the menu" : "Open the menu";
+  if (wide()) try { parent.localStorage.setItem("menu", open ? "open" : "closed"); } catch { /* then it starts closed */ }
+}
+function lookAtMenu(page) {
+  if (!menuButton || !menuButton.isConnected) {
+    menuButton = page.getElementById("menu-button");
+    if (!menuButton) {
+      menuButton = page.body.appendChild(Object.assign(page.createElement("button"), { id: "menu-button", type: "button", ariaLabel: "Menu", innerHTML: "<i></i>" }));
+      page.body.appendChild(Object.assign(page.createElement("div"), { id: "menu-shade" }));
+      let was = "closed"; try { was = parent.localStorage.getItem("menu"); } catch { /* it starts closed */ }
+      openMenu(wide() && was === "open");
+    }
+    menuButton.onclick = () => openMenu(!page.body.classList.contains("menu-open"));
+    page.getElementById("menu-shade").onclick = () => openMenu(false);
+    page.addEventListener("click", event => { if (!wide() && event.target.closest?.(".st-key-menu button")) openMenu(false); });
+    page.addEventListener("keydown", event => { if (event.key === "Escape" && !wide()) openMenu(false); });
+  }
+  for (const one of page.querySelectorAll(".st-key-menu button:not([title])")) one.title = (one.querySelector("p") ?? one).textContent;
+}
+
 // The words are hidden while the coach can be heard, and a switch in the corner brings them back
 let button = null;
 function savedChoice(value) {
@@ -452,6 +478,8 @@ function lookAtWords() {
   button.setAttribute("aria-checked", show);
   button.disabled = needed;                                // without sound the words have to stay
   button.title = needed ? "The words stay on here" : show ? "Hide the coach's words" : "Show the coach's words";
+
+  lookAtMenu(page);
 
   // The words sit just above the controls, and the star has all the room that is left
   const titleTop = Math.max(64, H * .1);
