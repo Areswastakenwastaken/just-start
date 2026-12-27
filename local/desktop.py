@@ -74,7 +74,7 @@ def own_window(address, folder, bell):
         return False
     if not winforms.is_chromium:  # an older Windows without WebView2
         return False
-    webview.settings["ALLOW_DOWNLOADS"] = True  # the calendar file
+    webview.settings["ALLOW_DOWNLOADS"], webview.settings["ALLOW_FILE_URLS"] = True, False  # the calendar file
     flags = os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")  # and let the coach speak by itself:
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"{flags} --autoplay-policy=no-user-gesture-required"
     window = webview.create_window("Unstuck", address, width=1100, height=760, min_size=(400, 700),
@@ -106,8 +106,13 @@ def like_an_app(window, address):
     def microphone(_, wanted):
         """Our own page may listen without asking each time. It only does so while the star is held."""
         ours = address.split("?")[0]
-        if wanted.PermissionKind == CoreWebView2PermissionKind.Microphone and wanted.Uri.startswith(ours):
-            wanted.State = CoreWebView2PermissionState.Allow
+        listen = wanted.PermissionKind == CoreWebView2PermissionKind.Microphone and wanted.Uri.startswith(ours)
+        # No camera, no place, no notifications: we never use those
+        wanted.State = CoreWebView2PermissionState.Allow if listen else CoreWebView2PermissionState.Deny
+
+    def only_ours(_, going):
+        """This window never shows another website."""
+        going.Cancel = not going.Uri.startswith((address.split("?")[0], "mailto:", "tel:", "data:text/calendar"))
 
     def right_click(_, click):
         """Copy and paste where there is text, and nothing anywhere else."""
@@ -117,6 +122,8 @@ def like_an_app(window, address):
         if start.IsSuccess:
             page = window.native.webview.CoreWebView2
             page.PermissionRequested += microphone
+            page.NavigationStarting += only_ours
+            page.Settings.IsGeneralAutofillEnabled = page.Settings.IsPasswordAutosaveEnabled = False  # it keeps nothing
             page.Settings.AreDefaultContextMenusEnabled = True
             page.ContextMenuRequested += right_click
 

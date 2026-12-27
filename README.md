@@ -56,7 +56,7 @@ helps when you get stuck, and turns every finished step into rocket fuel.
 | **Prism** | Tells struggles from excuses, spots repeated excuses and judges each check-in | `coach.py` |
 | **Dictate** | Turns a draft said out loud into clean written text | `voice.py` |
 | **Bulbul v3** | Speaks every reply | `voice.py` |
-| **Document AI** | Reads uploaded PDFs, Word files and photos of writing | `reader.py` |
+| **Document AI** | Reads uploaded PDFs | `reader.py` |
 | **Token Factory** (Gemma 4) | Looks at photos of anything else, such as graphs, drawings and rooms | `eyes.py` |
 | **Content Studio** (voice cloning) | Lets the coach speak in the user's own voice, with their consent | `voice.py` |
 | **Mayura** | Repeats the current line when you change language | `voice.py` |
@@ -76,7 +76,7 @@ py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 Copy-Item .env.example .env
 notepad .env
-.\.venv\Scripts\python.exe -m streamlit run app.py
+.\.venv\Scripts\python.exe -m streamlit run app.py --server.address localhost
 ```
 
 **Mac or Linux**
@@ -88,7 +88,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env    # then open .env and paste in your key
-streamlit run app.py
+streamlit run app.py --server.address localhost
 ```
 
 **No key yet?** Set `MOCK=1` in `.env` to try every screen for free with ready-made replies.
@@ -141,9 +141,11 @@ with code, pixel by pixel: there are no image files or game engine behind it.
 - **It can be wrong.** The coach can miss mistakes or give bad advice, so check anything important.
 - **Files:** up to 10 MB and 20 pages. It reads about the first 8 pages. It sees drawings and
   graphs in photos, but not inside PDFs. Recordings can be up to 30 seconds.
-- **Privacy:** what you say and upload goes to Sarvam, which keeps uploaded PDFs, Word files and
-  photos for 8 days, so don't upload private ones. Your tasks and excuses are saved only where
-  the app runs, and file contents aren't saved there.
+- **Privacy:** your tasks, plans and history stay on your own device: in the `Unstuck` folder of your user folder, or
+  in your browser if you use the app online. Sarvam's computers do the thinking, so what you say, type and show is
+  sent to them. They keep it until the owner of the key chooses "No retention" under Settings, Workspace, Data
+  policy. They keep PDFs for 45 days, so a photo is safer. Word files are read on your own computer.
+- **Security:** on Windows, your key and everything that is saved are locked with your Windows account.
 - **Your voice:** use only your own. You have to read a sentence aloud that says you agree. The app
   forgets the recording when you close the page, and doesn't save the voice in Sarvam's voice library.
 - **Fuel runs on honesty**, and distances on the trip are rough averages.

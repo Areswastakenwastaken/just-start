@@ -31,7 +31,7 @@ KINDS = {
              "Photo of your food", "Want a change?"),
 }
 PHOTO_ONLY = "Here it is."  # stands in for their words when they only sent a photo
-PRIVACY = "Sarvam reads your photo and deletes it after 8 days"
+PRIVACY = "Sarvam reads it for you. A photo is safer than a PDF, because Sarvam keeps PDFs for 45 days"
 
 STYLE = (
     "You help someone in India with an everyday chore. They read your answer on a small phone "

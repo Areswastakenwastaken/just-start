@@ -1,14 +1,17 @@
 """Turns an uploaded file into plain text that the coach can read."""
+import io
 import re
 import time
+import zipfile
 import zlib
+from html import unescape
 from pathlib import Path
 
 import budget
 from voice import MOCK, get_client
 
-TEXT_TYPES = ["txt", "md", "csv", "py"]  # opened directly, which is free
-SCAN_TYPES = ["pdf", "docx", "png", "jpg", "jpeg"]  # read by Sarvam, about ₹0.50 a page
+TEXT_TYPES = ["txt", "md", "csv", "py"]  # opened directly, which is free. Word files are opened here too
+SCAN_TYPES = ["pdf", "docx", "png", "jpg", "jpeg"]  # Sarvam reads PDFs for about ₹0.50 a page. Photos go to eyes.py
 FILE_TYPES = TEXT_TYPES + SCAN_TYPES
 
 MAX_MB = 10
@@ -32,6 +35,8 @@ def read_file(name, data):
             text = data.decode("utf-16" if utf16 else "utf-8-sig")
         except UnicodeDecodeError:  # older Windows programs, such as Excel, use this one
             text = data.decode("cp1252", errors="replace")
+    elif name.lower().endswith(".docx"):
+        text = open_word(name, data)
     elif MOCK:
         text = "Lab report. Aim: to measure the speed of sound. Result: 34 m/s."
     elif budget.used_up():
@@ -47,12 +52,28 @@ def read_file(name, data):
     return text
 
 
+def open_word(name, data):
+    """A Word file is a zip with the text in one XML file, so we can open it here. Nothing is sent anywhere."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as file:
+            if file.getinfo("word/document.xml").file_size > 50_000_000:
+                raise CannotRead(f"{name} is too big to read.")
+            page = file.read("word/document.xml").decode("utf-8")
+    except (zipfile.BadZipFile, KeyError, UnicodeDecodeError):
+        raise CannotRead(f"I couldn't open {name}. It may be damaged or locked.")
+    lines = []
+    for part in page.split("</w:p>"):  # one paragraph at a time. A tab, a new line or a cell of a table is a space
+        pieces = re.finditer(r"<w:t(?: [^>]*)?>([^<]*)</w:t>|<w:(?:tab|br)\b[^>]*/>|</w:tc>", part)
+        lines.append(" ".join("".join(piece[1] or " " for piece in pieces).split()))
+    return unescape("\n".join(line for line in lines if line))
+
+
 def count_pages(pdf):
     """Count the pages in a PDF. Newer PDFs hide the list of pages in compressed parts."""
     parts = [pdf]
     for packed in re.findall(rb"/ObjStm.*?stream\r?\n(.*?)endstream", pdf, re.DOTALL):
         try:
-            parts.append(zlib.decompressobj().decompress(packed))
+            parts.append(zlib.decompressobj().decompress(packed, 20_000_000))
         except zlib.error:
             pass  # locked or damaged, so Sarvam will say what is wrong
     return sum(len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", part)) for part in parts)

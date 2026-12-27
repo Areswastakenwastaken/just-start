@@ -262,6 +262,7 @@ def component(title, html="", css="", js="", isolate_styles=True):
 
 
 class Context:
+    ip_address = None  # this same device
     url = "http://localhost/"  # so store.py knows that this is their own device
 
     @property

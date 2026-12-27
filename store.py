@@ -1,15 +1,21 @@
-"""PERSON 4: saved history. Each person has their own JSON file."""
+"""PERSON 4: what we save. It stays on their own device: in files on a computer or phone, in the browser online."""
 import json
 import os
-import re
+import sys
 import threading
 from collections import Counter
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import streamlit as st
 
-FILE = Path(__file__).with_name("history.json")  # used when running on your own computer
+import safe
+
+# Everything is kept on their own device, and never in the project folder: OneDrive may copy that to the internet
+FOLDER = Path(os.getenv("UNSTUCK_FOLDER") or Path.home() / "Unstuck")
+FILE = FOLDER / "history.json"
 LOCK = threading.RLock()  # only one save at a time, or two open tabs would mix up the file
 INDIA = timezone(timedelta(hours=5, minutes=30))  # online servers use another time zone
 
@@ -17,35 +23,93 @@ STEP_POINTS = 5     # for each small step done
 FINISH_POINTS = 35   # for finishing the whole task
 
 
-# Asks the browser for this visitor's secret id, and makes one on the first visit. It is kept
-# in the browser's own storage, because Streamlit's servers don't pass our cookies on.
+# Online, everything about a visitor stays in their own browser, and our server never writes it to a file. This
+# asks the browser for what it has kept. phone.keep_in_browser() gives it back each time the page is drawn.
 ask_browser = st.components.v2.component("visitor", js="""
 export default function({ setStateValue }) {
-    let id = null;
-    try { id = localStorage.getItem("visitor"); } catch {}
-    if (!/^[0-9a-f]{32}$/.test(id ?? "")) {
-        const numbers = crypto.getRandomValues(new Uint8Array(16));
-        id = [...numbers].map(n => n.toString(16).padStart(2, "0")).join("");
-        try { localStorage.setItem("visitor", id); } catch {}
-    }
-    setStateValue("id", id);
+    const saved = {};
+    for (const name of ["history", "list", "plan", "me"])
+        try { saved[name] = JSON.parse(localStorage.getItem("unstuck." + name)); } catch {}
+    setStateValue("saved", saved);
 }""")
 
 
+HERE_NAMES = ("localhost", "127.0.0.1")
+
+
+def on_own_computer():
+    """Is it really the owner, on the computer where it runs? The browser says which address it uses, and it could
+    lie. So the name in the request and the place where it came from have to fit too."""
+    asked_for = (st.context.headers or {}).get("Host", "localhost").rsplit(":", 1)[0]
+    return (urlsplit(st.context.url or "").hostname in HERE_NAMES and asked_for in HERE_NAMES
+            and st.context.ip_address is None)  # None means this same computer
+
+
+def must_stay_out():
+    """Someone else in the same Wi-Fi, who opened the app on your computer. They would use your key."""
+    own_machine = os.name == "nt" or sys.platform == "darwin"  # our website runs on Linux
+    return own_machine and not on_own_computer() and os.getenv("ALLOW_NETWORK") != "1"
+
+
 def find_visitor():
-    """Returns this visitor's secret id, or None when running on your own computer.
-    Returns "" until the browser has answered, and then the page runs again."""
-    address = st.context.url or ""
-    if address.startswith(("http://localhost", "http://127.0.0.1")):
+    """Returns None on your own computer, and "online" for a visitor. Returns "" until the browser has answered,
+    and then the page runs again."""
+    if on_own_computer():
         return None
-    saved = ask_browser(key="browser", on_id_change=lambda: None).id or ""
-    return saved if re.fullmatch("[0-9a-f]{32}", saved) else ""  # it becomes a file name
+    saved = ask_browser(key="browser", on_saved_change=lambda: None).saved
+    if saved is None:
+        return ""
+    st.session_state.saved = {name: value for name, value in dict(saved).items() if looks_right(name, value)}
+    return "online"
 
 
-def my_file():
-    """Online, everyone gets a separate file, so nobody sees another person's excuses."""
-    visitor = st.session_state.get("visitor")
-    return FILE.parent / "histories" / f"{visitor}.json" if visitor else FILE
+def looks_right(name, value):
+    """A browser can send anything, and a file can be damaged, so only take what has the right shape."""
+    if name == "me":
+        return isinstance(value, dict) and isinstance(value.get("facts"), list)
+    if not isinstance(value, list) or not all(isinstance(one, str if name == "list" else dict) for one in value):
+        return False
+    needed = {"history": {"task", "blocker"}, "plan": {"id", "what", "kind", "minutes", "start", "by", "exact"}}
+    return all(needed.get(name, set()) <= set(one) for one in value)
+
+
+def file_for(name):
+    """history.json, history.list.json, history.plan.json and history.me.json, next to each other."""
+    return FILE if name == "history" else FILE.with_name(f"{FILE.stem}.{name}.json")
+
+
+def read(name, empty):
+    """What we saved under this name, or empty if there is nothing."""
+    if st.session_state.get("visitor"):
+        return deepcopy(st.session_state.saved.get(name, empty))
+    with LOCK:
+        try:
+            data = json.loads(safe.read(file_for(name)))
+            if not looks_right(name, data):
+                raise ValueError("not what we saved")
+            return data
+        except OSError:  # nothing yet
+            return empty
+        except ValueError:  # damaged, so keep it under another name and start again
+            print("A saved file was damaged. Moved it to another name:", name)
+            os.replace(file_for(name), file_for(name).with_suffix(".damaged.json"))
+            return empty
+
+
+def write(name, data):
+    """Save this under its name. safe.py locks the file."""
+    if st.session_state.get("visitor"):
+        st.session_state.saved[name] = deepcopy(data)
+        return
+    with LOCK:
+        safe.write(file_for(name), json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def lock_old_files():
+    """Files from before we locked them. Saving them again is enough."""
+    for name in ("history", "list", "plan", "me"):
+        if file_for(name).exists() and not file_for(name).read_bytes().startswith(safe.MARK) and os.name == "nt":
+            write(name, read(name, []))
 
 
 def now():
@@ -53,25 +117,11 @@ def now():
 
 
 def load_history():
-    file = my_file()
-    with LOCK:
-        if not file.exists():
-            return []
-        try:
-            return json.loads(file.read_text(encoding="utf-8"))
-        except ValueError:  # damaged, so keep it under another name and start again
-            print("The history file was damaged. Moved it to", file.stem + ".damaged.json")
-            os.replace(file, file.with_suffix(".damaged.json"))
-            return []
+    return read("history", [])
 
 
 def write_history(history):
-    """Write a new file and then swap it in, so a crash can't leave half a file."""
-    file = my_file()
-    file.parent.mkdir(exist_ok=True)
-    new_file = file.with_suffix(".new.json")
-    new_file.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(new_file, file)
+    write("history", history)
 
 
 def save_session(task, blocker, excuse, step):
@@ -120,22 +170,8 @@ def points_today():
                if reward["when"].startswith(today))
 
 
-def list_file():
-    """The to-do list sits next to the history, so each visitor has their own."""
-    file = my_file()
-    return file.with_name(f"{file.stem}.list.json")
-
-
-def has_list():
-    return list_file().exists()
-
-
 def load_todos():
-    with LOCK:
-        try:
-            return json.loads(list_file().read_text(encoding="utf-8"))
-        except (OSError, ValueError):  # no list yet, or a damaged one
-            return []
+    return read("list", [])
 
 
 def change_todos(add=(), remove=()):
@@ -144,26 +180,12 @@ def change_todos(add=(), remove=()):
         before = load_todos()
         todos = before + [thing for thing in dict.fromkeys(add) if thing not in before]
         todos = [thing for thing in todos if thing not in remove]
-        if todos == before:
-            return
-        file = list_file()
-        file.parent.mkdir(exist_ok=True)
-        new_file = file.with_suffix(".new.json")
-        new_file.write_text(json.dumps(todos, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(new_file, file)
-
-
-def schedule_file():
-    file = my_file()
-    return file.with_name(f"{file.stem}.plan.json")
+        if todos != before:
+            write("list", todos)
 
 
 def load_schedule():
-    with LOCK:
-        try:
-            return json.loads(schedule_file().read_text(encoding="utf-8"))
-        except (OSError, ValueError):  # none yet, or a damaged one
-            return []
+    return read("plan", [])
 
 
 AFTER_SAVING = []  # what else has to happen, such as setting reminders on a phone
@@ -172,40 +194,20 @@ AFTER_SAVING = []  # what else has to happen, such as setting reminders on a pho
 def save_schedule(schedule):
     for also in AFTER_SAVING:
         also(schedule)
-    with LOCK:
-        file = schedule_file()
-        file.parent.mkdir(exist_ok=True)
-        new_file = file.with_suffix(".new.json")
-        new_file.write_text(json.dumps(schedule, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(new_file, file)
-
-
-def me_file():
-    file = my_file()
-    return file.with_name(f"{file.stem}.me.json")
+    write("plan", schedule)
 
 
 def load_me():
     """What the app has learned about them, see about_you.py."""
-    with LOCK:
-        try:
-            return {"facts": [], "done": {}, "moved": {}, **json.loads(me_file().read_text(encoding="utf-8"))}
-        except (OSError, ValueError):  # nothing yet, or a damaged file
-            return {"facts": [], "done": {}, "moved": {}}
+    return {"facts": [], "done": {}, "moved": {}, **read("me", {})}
 
 
 def save_me(me):
-    with LOCK:
-        file = me_file()
-        file.parent.mkdir(exist_ok=True)
-        new_file = file.with_suffix(".new.json")
-        new_file.write_text(json.dumps(me, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(new_file, file)
+    write("me", me)
 
 
 def forget_me():
-    with LOCK:
-        me_file().unlink(missing_ok=True)
+    write("me", {"facts": [], "done": {}, "moved": {}})
 
 
 def count_excuses():

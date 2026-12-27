@@ -6,9 +6,10 @@ form { width: min(420px, calc(100vw - 48px)); display: grid; gap: 14px; padding:
 input { min-height: 48px; padding: 0 16px; border: 1px solid #2d3546; border-radius: 14px; background: #090c14; color: #fff; font: inherit; } input:focus { outline: none; border-color: #8fa1ae; }
 button { min-height: 48px; border: 1px solid #56657a; border-radius: 24px; background: none; color: #e6ebee; font: inherit; cursor: pointer; } button.plain { border-color: transparent; color: #a9b6c0; } summary { color: #a9b6c0; min-height: 40px; cursor: pointer; } details div { display: grid; gap: 10px; } a { color: #cfe0ea; }
 </style>
-<form><h1>UNSTUCK</h1><p>Paste your Sarvam API key. You get one at dashboard.sarvam.ai. It stays on this device.</p>
+<form><h1>UNSTUCK</h1><p>Paste your Sarvam API key. You get one at dashboard.sarvam.ai. It stays on this device, and so does your history.</p>
 <input name="SARVAM_API_KEY" type="password" autocomplete="off" placeholder="Sarvam API key">
 <details><summary>Gmail and calendar (optional)</summary><div><p>Read-only. The Gmail app password is made in your Google Account, under 2-Step Verification.</p><input name="GMAIL_ADDRESS" type="email" autocomplete="off" placeholder="Gmail address"><input name="GMAIL_APP_PASSWORD" type="password" autocomplete="off" placeholder="Gmail app password"><input name="CALENDAR_LINK" type="password" autocomplete="off" placeholder="Secret calendar address (iCal)"></div></details>
+<details><summary>What Sarvam sees</summary><div><p>Sarvam's computers do the thinking, so what you say, type and show is sent to them. They keep it until you tell them not to: on their website, open Settings, Workspace, Data policy, and choose No retention. PDFs are kept for 45 days, so a photo is safer.</p></div></details>
 <button>Save and start</button><button type="button" class="plain">Try it without a key</button></form>
 <script>
 const form = document.querySelector("form"), send = async more => { await fetch("/setup", { method: "POST", body: JSON.stringify({ ...Object.fromEntries(new FormData(form)), ...more }) }); location.href = "/"; };

@@ -95,11 +95,8 @@ export default function({ data, setTriggerValue }) {
     };
     document.addEventListener("keydown", close, true); document.addEventListener("click", close, true);
   }
-  if (!data.keep) return;
-  try {
-    if (!data.lost) localStorage.setItem(data.name, JSON.stringify(data.items));
-    else if (localStorage.getItem(data.name)?.length > 2) setTriggerValue("items", JSON.parse(localStorage.getItem(data.name)));
-  } catch {}                                       // some private windows can't keep anything
+  for (const [name, items] of Object.entries(data.saved ?? {}))
+    try { localStorage.setItem("unstuck." + name, JSON.stringify(items)); } catch {}   // some private windows can't keep anything
 }
 """
 
@@ -122,9 +119,6 @@ def send_buttons(key, box="", text="", email=False, short=False):
     sender(key=key, data={"box": box, "text": text, "email": email, "short": short})
 
 
-def keep_in_pocket(name, items, lost, keep):
-    """Online, Streamlit's computers forget our files when they restart. So the phone keeps a copy of
-    the lists, and gives it back when ours is lost. Returns that copy, otherwise None."""
-    saved = pocket(key=f"pocket_{name}", data={"name": name, "items": items, "lost": lost, "keep": keep},
-                   on_items_change=lambda: None).items
-    return saved[:100] if isinstance(saved, list) else None
+def keep_in_browser(saved):
+    """Online, the visitor's own browser keeps what we know about them. saved is None on your own computer."""
+    pocket(key="pocket", data={"saved": saved})

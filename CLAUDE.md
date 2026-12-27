@@ -98,7 +98,7 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `voice.py`: speech in and out
 - `coach.py`: prompts and coach replies
 - `reader.py`: turns an uploaded file into text. Text files are free to open; Sarvam
-  reads PDFs, Word files and photos
+  reads PDFs, Word files are opened here, and photos go to `eyes.py`
 - `eyes.py`: looks at photos with Gemma 4, an open model from Token Factory
 - `fixer.py`: splits a problem up, makes the first part and fits the rest into the user's days
 - `local/`: the small server and page for the phone and desktop apps. `desktop.py` opens the window (it needs
@@ -113,9 +113,13 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `app.py`: Streamlit page, timer and stages (task -> blocker -> details
   -> timer -> check_in, which loops back to timer. Someone stuck goes to help first, and
   draft is for saying the work out loud. everyday is for chores. care is for someone in danger, and voice is for recording your own voice)
-- `store.py`: history in JSON files, points. Online, an id kept in the browser gives each visitor their
-  own file in `histories/`. On your own computer it is always `history.json`
-- `budget.py`: counts what Sarvam costs each day in `spending.json`. After `DAILY_LIMIT` rupees (100
+- `store.py`: what we save. On your own computer or phone it goes into JSON files in the `Unstuck` folder of your user
+  folder, never in the project, because OneDrive may copy that to the internet. Online it stays in the visitor's
+  browser, and the server never writes it to a file. Keep it that way
+- `safe.py`: locks the keys and everything we save, with the Windows account of the user. Keys that someone writes into
+  the `.env` of the `Unstuck` folder are moved into the locked `keys.json` by itself. To look into a locked file:
+  `python safe.py history.json`. Always save with `store.write`, never with `write_text`
+- `budget.py`: counts what Sarvam costs each day in `spending.json` in that folder. After `DAILY_LIMIT` rupees (100
   unless set) everyone gets practice mode until midnight. Every new paid call must add its cost here
 - `rocket.py`: the rocket trip: its list of places and the facts it passes
 - `style.css`: makes the trip fill the window. The coach's words float in the middle, and
@@ -158,7 +162,10 @@ and say so if another file has to change.
   the parameter IS `target_language_code`. It stops at the first new line, so send one line at a time.
 - Document AI: `client.doc_ai.parse` starts a job, then poll `get_status` and fetch
   `get_results`. Reads print and handwriting, at most 20 pages, about 0.50 rupees a page.
-  Sarvam keeps the files for 8 days.
+  Sarvam keeps the files for 45 days, and there is no way to delete them. So it only gets PDFs: Gemma 4 copies the
+  writing in photos, and `reader.py` opens Word files itself.
+- What is sent to the models is kept without a limit, until the owner of the account chooses No retention under
+  Settings, Workspace, Data policy. Sarvam may also train on it unless you opt out in the account settings.
 - Docs: https://docs.sarvam.ai/llms.txt
 
 ## Status
@@ -172,7 +179,10 @@ and say so if another file has to change.
 
 ## Working rules
 
-- Never open, print or commit `.env`. The repo is public.
+- Security: don't weaken the checks in `safe.py`, `store.on_own_computer`, `Handler.allowed` and `Handler.safety` (only our
+  own scripts run, and the page can't send anything elsewhere). Text from people or the model goes through `escape()`
+  before it becomes HTML. Start the web version with `--server.address localhost`, or others in the Wi-Fi can reach it.
+- Never open, print or commit `.env`. The repo is public. It may be in the project or, safer, in the `Unstuck` folder.
 - Test with `MOCK=1` and `TIMER_SECONDS=10` first to save credits.
 - Make one small change at a time, and explain it in simple terms. The team knows
   basic Python and must be able to explain the code to judges.

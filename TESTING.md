@@ -27,7 +27,7 @@ You need Python 3.10 or newer from https://www.python.org/downloads/.
     .\.venv\Scripts\python.exe -m pip install -r requirements.txt
     Copy-Item .env.example .env
     notepad .env
-    .\.venv\Scripts\python.exe -m streamlit run app.py
+    .\.venv\Scripts\python.exe -m streamlit run app.py --server.address localhost
 
 On a Mac, follow `README.md` instead.
 
@@ -70,7 +70,7 @@ Do the first one in practice mode. The rest need `MOCK=0`.
    sentence. Does it sound like you? Use only your own voice.
 14. **Your phone or a small window.** Is anything cut off or covered?
 
-Don't upload anything private. Sarvam keeps uploaded files for 8 days.
+Don't upload private PDFs, because Sarvam keeps those for 45 days. See "Privacy" in the README for the rest.
 
 ## Reporting a problem
 

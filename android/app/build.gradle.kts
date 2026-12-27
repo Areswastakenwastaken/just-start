@@ -15,6 +15,8 @@ android {
         versionName = "1.$versionCode"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }  // phones, and the test phone on GitHub
     }
+    // Otherwise anyone with a USB cable could read what the app saved
+    buildTypes { getByName("debug") { isDebuggable = false } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -25,6 +25,7 @@ button, input, textarea, select { font: inherit; color: inherit; } p { margin: 0
 const app = document.querySelector(".stApp"), toasts = document.querySelector('[data-testid="stToastContainer"]');
 const make = (tag, look = {}, ...kids) => { const e = Object.assign(document.createElement(tag), look); if (look.test) e.dataset.testid = look.test; e.append(...kids); return e; };
 const icon = name => make("span", { test: "stIconMaterial", textContent: name.replace(/:material\/|:$/g, "") });
+const NUMBER = document.querySelector("script[nonce]").nonce;   // the server lets only scripts with this number run
 let typing = {}, turn = 0;
 
 function words(piece) {                          // what is inside a button
@@ -36,7 +37,7 @@ const DRAW = {
   box: () => make("div", { test: "stVerticalBlock", className: "stVerticalBlock" }), row: p => make("div", { test: "stHorizontalBlock", className: p.center ? "center" : "" }),
   column: p => { const e = make("div", { test: "stColumn" }); e.style.flex = `${p.width} 1 0`; const inner = make("div", { test: "stVerticalBlock" }); e.append(inner); e.inner = inner; return e; },
   fragment: () => make("div", { test: "stVerticalBlock" }),
-  html: p => { const e = make("div", { className: "stHtml", innerHTML: p.html }); if (p.scripts) e.querySelectorAll("script").forEach(old => { const s = make("script", { textContent: `{${old.textContent}}` }); setTimeout(() => old.replaceWith(s)); }); return e; },
+  html: p => { const e = make("div", { className: "stHtml", innerHTML: p.html }); if (p.scripts) e.querySelectorAll("script").forEach(old => { const s = make("script", { textContent: `{${old.textContent}}`, nonce: NUMBER }); setTimeout(() => old.replaceWith(s)); }); return e; },
   button: p => { const b = make("button", { type: "button", test: `stBaseButton-${p.look}` }, words(p)); b.onclick = () => { if (window.Phone && b.piece.label.startsWith("Check my phone") && !window.Phone.ask()) return; tap(b.piece); }; const e = make("div", { className: "stButton" }, b); e.button = b; return e; },
   link: p => make("div", { test: "stLinkButton" }, make("a", { href: p.url, target: "_blank", rel: "noreferrer", test: `stBaseLinkButton-${p.look}` }, words(p))),
   download: p => { const b = make("button", { type: "button", test: `stBaseButton-${p.look}` }, words(p)); b.onclick = () => {
@@ -45,13 +46,13 @@ const DRAW = {
   popover: p => { const inner = make("div", { test: "stVerticalBlock" }), b = make("button", { type: "button", test: `stBaseButton-${p.look}` }, words(p)), e = make("div", { className: "stPopover" }, b, inner); b.onclick = () => e.classList.toggle("open"); e.inner = inner; return e; },
   metric: () => { const v = make("div", { test: "stMetricValue" }), e = make("div", { test: "stMetric" }, v); e.value = v; return e; },
   caption: p => make("p", { className: "stCaption", textContent: p.text }), alert: p => make("div", { test: "stAlert", className: p.kind, textContent: p.text }),
-  sound: p => make("audio", { controls: true, autoplay: p.autoplay, src: p.src }), frame: p => make("iframe", { srcdoc: p.html, test: "stIFrame", className: "stIFrame" }),
+  sound: p => make("audio", { controls: true, autoplay: p.autoplay, src: p.src }), frame: p => make("iframe", { srcdoc: p.html.replace(/<(script)/g, `<$1 nonce="${NUMBER}"`), test: "stIFrame", className: "stIFrame" }),
   select: p => { const list = make("select", {}, ...p.options.map(o => make("option", { value: o, textContent: o }))); list.onchange = () => send({ kind: "select", key: p.id, value: list.value }); const e = make("div", { className: "stSelectbox" }, make("label", {}, p.label), list); e.list = list; return e; },
   text: p => { const box = make("textarea", { ariaLabel: p.label }), e = make("div", { className: "stTextArea" }, box); const fit = () => { box.style.height = "auto"; box.style.height = `${box.scrollHeight + 2}px`; };
     box.value = p.value; box.oninput = () => { typing[p.id] = box.value; fit(); }; box.onchange = () => { if (p.id in typing) send({ kind: "text", key: p.id, value: box.value }); }; setTimeout(fit); e.box = box; return e; },
   chat: p => { const box = make("textarea", { rows: 1, placeholder: p.hint, ariaLabel: p.hint, test: "stChatInputTextArea" }), go = make("button", { type: "button", ariaLabel: "Send message", test: "stChatInputSubmitButton" }, icon("arrow_upward")), row = make("div"), e = make("div", { test: "stChatInput" }, row); let files = [];
     if (p.files) { const input = make("input", { type: "file", hidden: true, accept: p.files.join() + ",image/*" }), add = make("button", { type: "button", className: "attach", ariaLabel: "Upload a file" }, icon("add")), note = make("p", { className: "picked" }); add.onclick = () => input.click();
-      input.onchange = async () => { const f = input.files[0]; if (!f) return; if (f.size > p.most * 1e6) { note.textContent = `That file is over ${p.most} MB`; } else { files = [{ name: f.name, data: await base64(f) }]; note.textContent = f.name; } e.prepend(note); input.value = ""; }; row.append(add, input); }
+      input.onchange = async () => { const f = input.files[0]; if (!f) return; if (f.size > p.most * 1e6) { note.textContent = `That file is over ${p.most} MB`; } else { try { files = [await safePhoto(f)]; note.textContent = f.name; } catch { note.textContent = "I couldn't open that one. Try another"; } } e.prepend(note); input.value = ""; }; row.append(add, input); }
     const send_ = () => { const text = box.value.trim(); if (!text && !files.length) return; box.value = ""; box.style.height = "auto"; files.length && e.querySelector(".picked")?.remove(); tap(e.piece, { text, files }); files = []; };
     box.oninput = () => { box.style.height = "auto"; box.style.height = `${Math.min(120, box.scrollHeight)}px`; }; box.onkeydown = event => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); send_(); } }; go.onclick = send_; row.append(box, go); e.box = box; return e; },
   record: p => { const b = make("button", { type: "button", textContent: "Start recording" }), e = make("div", { className: "recorder", test: "stAudioInput" }, make("div", {}, b)); let rec = null;
@@ -100,6 +101,13 @@ function take(news) {
   if (news.old) return;
   if (news.fragment) { const e = [...document.querySelectorAll("*")].find(x => x.piece?.t === "fragment" && x.piece.id === news.fragment); const inner = news.tree.kids[0]; if (e && inner?.t === "fragment") fill(e, inner.kids); else if (e && inner) fill(e, news.tree.kids); return; }
   if (news.toasts && !("fragment" in news)) { fill(app.firstElementChild ?? app.appendChild(DRAW.box()), news.tree.kids); for (const text of news.toasts) { const t = make("div", { className: "toast", role: "status", textContent: text }); toasts.append(t); setTimeout(() => t.remove(), 4500); } }
+}
+async function safePhoto(f) {                     // draw a photo again, so that nothing hidden in the file gets any further
+  if (!/\.(png|jpe?g)$/i.test(f.name) && !f.type.startsWith("image/")) return { name: f.name, data: await base64(f) };
+  const photo = new Image(); photo.src = URL.createObjectURL(f); await photo.decode();
+  const size = Math.min(1, 2000 / Math.max(photo.naturalWidth, photo.naturalHeight)), page = make("canvas", { width: photo.naturalWidth * size, height: photo.naturalHeight * size }), draw = page.getContext("2d");
+  draw.fillStyle = "white"; draw.fillRect(0, 0, page.width, page.height); draw.drawImage(photo, 0, 0, page.width, page.height); URL.revokeObjectURL(photo.src);
+  return { name: f.name.replace(/\.\w+$/, "") + ".jpg", data: await base64(await new Promise(done => page.toBlob(done, "image/jpeg", .88))) };
 }
 const base64 = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = no; r.readAsDataURL(file); });
 async function toWav(blob, rate) {

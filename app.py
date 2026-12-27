@@ -13,6 +13,11 @@ from types import SimpleNamespace
 import streamlit as st
 from dotenv import load_dotenv
 
+import safe
+
+OUR_FOLDER = Path(os.getenv("UNSTUCK_FOLDER") or Path.home() / "Unstuck")
+safe.load_keys(OUR_FOLDER)  # the locked keys
+load_dotenv(OUR_FOLDER / ".env")  # other settings
 load_dotenv()  # must come before the imports below, which read settings
 
 import about_you
@@ -38,6 +43,9 @@ FIXER = os.getenv("FIXER") != "0"  # with FIXER=0 the coach asks questions first
 st.set_page_config(page_title="Unstuck", page_icon=str(Path(__file__).with_name("icon.png")))
 st.html(Path(__file__).with_name("style.css"))  # makes the sky fill the window
 
+if store.must_stay_out():
+    st.error("For safety, this only works on the computer where it runs. Open it there, at http://localhost:8501")
+    st.stop()
 if not voice.MOCK and not os.getenv("SARVAM_API_KEY"):
     st.error("No API key found. Copy .env.example to .env and add your key.")
     st.stop()
@@ -59,15 +67,10 @@ if "visitor" not in s:
     if visitor == "":
         st.stop()  # the browser answers in a moment, and then the page runs again
     s.visitor = visitor
-# If our copy of a list was lost, their phone may still have one
+    if visitor is None:
+        store.lock_old_files()
 store.AFTER_SAVING[:] = [connect.set_reminders]
-saved = phone.keep_in_pocket("todos", store.load_todos(), lost=not store.has_list(), keep=bool(s.visitor))
-if saved:
-    store.change_todos(add=[str(thing)[:200] for thing in saved])
-saved = phone.keep_in_pocket("plan", store.load_schedule(), lost=not store.schedule_file().exists(),
-                             keep=bool(s.visitor))
-if saved and all(isinstance(part, dict) and part.keys() >= fixer.FIELDS for part in saved):
-    store.save_schedule(saved)
+phone.keep_in_browser(s.saved if s.visitor else None)
 
 if FIXER and "looked" not in s:  # once each visit: what was missed gets a new time, without a fuss
     s.looked = True
@@ -239,16 +242,16 @@ def see(photo, step):
 
 
 def read_page(file, photo):
-    """Read the writing in a file. If a photo has none, such as a warning light, describe it."""
-    try:
+    """Read the writing in a file. If a photo has none, such as a warning light, describe it. A photo never goes to
+    reader.scan(), because Sarvam would keep it for 45 days."""
+    if not eyes.is_photo(file.name) or budget.used_up():
         return reader.read_file(file.name, file.getvalue())
-    except reader.CannotRead:
-        if not photo or s.stage != "everyday":
-            raise
-        text = eyes.describe(photo)
-        if not text:
-            raise
-        return text
+    if not photo:
+        raise reader.CannotRead(f"I couldn't open {file.name}. It may be damaged. Try taking the photo again.")
+    text = eyes.copy_writing(photo) or (eyes.describe(photo) if s.stage == "everyday" else "")
+    if not text:
+        raise reader.CannotRead(f"I couldn't find any writing in {file.name}. Try a clearer photo.")
+    return text
 
 
 def coach_says(text, own_voice=True, spoken=None):
@@ -487,7 +490,7 @@ def finish(finished, points=store.FINISH_POINTS):
 
 def forget_task():
     for key in list(s.keys()):
-        if key not in ("coach_language", "visitor", "my_voice", "language", "looked"):  # keep for the next task
+        if key not in ("coach_language", "visitor", "saved", "my_voice", "language", "looked"):  # keep for the next task
             del s[key]
 
 
@@ -1170,7 +1173,7 @@ def about_page():
         with st.spinner("Thinking about you..."):
             s.portrait = about_you.portrait(me, language=my_wish())
             s.line, s.audio, s.line_language = s.portrait, None, chosen
-    show_line(s.portrait, note="Nothing private is kept, and you can delete any of it")
+    show_line(s.portrait, note="Only this device keeps it. Nothing private, and you can delete any of it")
     known = me["facts"] + about_you.habits(me)
     with st.container(key="answer"):
         if known:

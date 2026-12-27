@@ -59,7 +59,7 @@ if (-not $Quiet -and (Test-Path $yours)) {
         "Delete them too?", "Unstuck", "YesNo", "Question", "Button2")
     if ($answer -eq "Yes") {
         # Only what Unstuck made. If you put something else in this folder, it stays
-        foreach ($name in "history*.json", "settings.json", "spending.json", "webview", "window") {
+        foreach ($name in "history*.json", "settings.json", "spending.json", ".env", "keys.json", "webview", "window") {
             Remove-Item (Join-Path $yours $name) -Recurse -Force -ErrorAction SilentlyContinue
         }
         if (-not (Get-ChildItem $yours -Force)) { Remove-Item $yours }

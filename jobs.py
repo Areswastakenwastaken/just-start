@@ -1,7 +1,14 @@
 """Drafts a job application from a resume. Run with: streamlit run jobs.py"""
+import os
+
 import streamlit as st
+from pathlib import Path
+
 from dotenv import load_dotenv
 
+import safe
+
+safe.load_keys(Path(os.getenv("UNSTUCK_FOLDER") or Path.home() / "Unstuck"))  # the locked key
 load_dotenv()  # must come before the imports below, which read settings
 
 import coach

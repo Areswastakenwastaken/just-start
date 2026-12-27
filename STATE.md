@@ -57,7 +57,9 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `f974259` | 27 Dec | **Only on the `art-experiments` branch.** "Catch me up" finds meetings, bills, deadlines, scams and people who wait for an answer in Gmail, exported WhatsApp chats, screenshots and pasted SMS. It sees clashes with your calendar and writes a message with two free times. "What you know about me" shows what the app has learned about you, and lets you delete it. A link to a shared Google Doc can be pasted anywhere | `connect.py`, `inbox.py`, `about_you.py` (all new), `app.py`, `fixer.py`, `everyday.py`, `store.py`, `style.css`, `.env.example` |
 | `f974259` | 27 Dec | **Only on the `art-experiments` branch.** A desktop app and an Android app that run on the device itself, with the same `app.py`. The Android app can also read SMS and WhatsApp notifications if you allow it, and sets real reminders | `local/`, `android/`, `.github/workflows/apps.yml` (all new), `app.py`, `connect.py`, `store.py`, `.gitignore` |
 | `9f7d21e` | 27 Dec | **Only on the `art-experiments` branch.** Third stress test, and fixes for what it found (see "Problems found in testing"). Plans are better, warnings work in the phone and desktop apps, and "Catch me up" points out a friend in danger | `fixer.py`, `everyday.py`, `inbox.py`, `about_you.py`, `connect.py`, `coach.py`, `voice.py`, `app.py`, `local/`, `android/`, `apps.yml` |
-| next | 27 Dec | **Only on the `art-experiments` branch.** The desktop app has its own window and icon instead of an Edge window, and can be installed and uninstalled like any other app. Reminders and to-do lists work in Indian languages. The Android trial finds the text box and starts the app three more times | `local/desktop.py`, `local/desktop.spec`, `local/server.py`, `local/page.html`, `local/setup.html`, `local/try_exe.py`, `everyday.py`, `app.py`, `talk.py`, `android/try_it.py`, `apps.yml`, and new: `local/install.ps1`, `local/icon.ico`, `local/hooks/` |
+| `2eef7af` | 27 Dec | **Only on the `art-experiments` branch.** The desktop app has its own window and icon instead of an Edge window, and can be installed and uninstalled like any other app. Reminders and to-do lists work in Indian languages. The Android trial finds the text box and starts the app three more times | `local/desktop.py`, `local/desktop.spec`, `local/server.py`, `local/page.html`, `local/setup.html`, `local/try_exe.py`, `everyday.py`, `app.py`, `talk.py`, `android/try_it.py`, `apps.yml`, and new: `local/install.ps1`, `local/icon.ico`, `local/hooks/` |
+| next | 27 Dec | **Only on the `art-experiments` branch.** Everything is saved on your own device. The web version on your computer saves in the `Unstuck` folder too, and not in the project, which may be in OneDrive. Online, a visitor's things stay in their browser. Photos no longer go to Document AI, and Word files are opened here | `store.py`, `budget.py`, `reader.py`, `eyes.py`, `phone.py`, `app.py`, `everyday.py`, `local/server.py`, `local/setup.html`, `local/install.ps1` |
+| next | 27 Dec | **Only on the `art-experiments` branch.** Security: the keys and all saved files are locked with your Windows account, and nobody else in your Wi-Fi can use the app. The mail connection checks that it is really Google, the desktop window runs only our own scripts, and photos are drawn again before we open them | `safe.py` (new), `store.py`, `app.py`, `connect.py`, `eyes.py`, `reader.py`, `jobs.py`, `local/`, `android/app/build.gradle.kts`, `apps.yml`, `.claude/launch.json` |
 
 Things to know before going back:
 
@@ -306,6 +308,23 @@ Found while making the desktop app (27 Dec). All of it is fixed:
   written Friday or monthly in that language, and our code only knew the English words.
 - **To-do lists had the word NEW in them**, in Bengali, Marathi, Kannada and Telugu. Now it writes a + instead.
 - The box for typing stayed tall after a long line, and "Words" was forgotten each time the app was closed.
+
+Privacy check (27 Dec). All of it is fixed on this branch, but **the live site still saves history on its server**:
+
+- The history and the key were in the project folder, and OneDrive copies that. **Teammates:** move `history*.json` and
+  `.env` from the project to the `Unstuck` folder in your user folder. The app looks there first.
+- We said that Sarvam deletes files after 8 days. It is 45 now, so photos and Word files don't go there any more.
+
+Security check (27 Dec). Fixed on this branch:
+
+- **The web version on your computer was open to everyone in the same Wi-Fi.** They could use up the credits, and by
+  pretending to be you, read the history.
+- **The Gmail connection didn't check who answers**, so someone in between could have stolen the app password.
+- The key and the history were plain text. The Android app could be read with a USB cable.
+
+Not solved: Pillow 12, which opens photos, has known holes. Pillow 13 fixes them, but needs Python 3.11, and Streamlit
+doesn't allow it yet. So we open only real JPEG and PNG files, and the browser draws most photos again first. And if you
+lose your Windows account or reset its password from outside, the locked files can't be opened any more.
 
 Known, and not fixed: a plan sometimes has a step too many, and what we make is sometimes a bit plain.
 

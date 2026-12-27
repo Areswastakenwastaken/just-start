@@ -3,12 +3,11 @@ reached, the app switches to practice mode until midnight, so nobody can use up 
 import json
 import os
 import threading
-from pathlib import Path
 
-from store import now
+from store import FOLDER, now
 
 LIMIT = float(os.getenv("DAILY_LIMIT") or 100)  # in rupees
-FILE = Path(__file__).with_name("spending.json")
+FILE = FOLDER / "spending.json"  # only an amount, and nothing about anyone
 LOCK = threading.RLock()  # visitors share this file, so only one may change it at a time
 
 # Sarvam's prices in rupees, checked in December 2026
@@ -35,6 +34,7 @@ def add(rupees):
     """Call this after every paid request."""
     with LOCK:
         total = {"day": now().date().isoformat(), "rupees": spent_today() + rupees}
+        FILE.parent.mkdir(parents=True, exist_ok=True)
         FILE.write_text(json.dumps(total), encoding="utf-8")
 
 

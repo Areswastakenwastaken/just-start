@@ -8,6 +8,7 @@ import email.policy
 import imaplib
 import os
 import re
+import ssl
 from datetime import datetime, timedelta, timezone
 from html import unescape
 
@@ -68,8 +69,9 @@ def read_gmail():
     if MOCK:
         return [message("Neha Rao", "Can we move our review to Friday at 4 pm? Neha", now(), "Gmail", "Review"),
                 message("City Power", "Your bill of 1,846 rupees is due on 5 January 2027.", now(), "Gmail", "Bill")]
+    real_google = ssl.create_default_context()  # without this, Python doesn't check who answers
     try:
-        with imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=20) as box:
+        with imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=20, ssl_context=real_google) as box:
             box.login(os.environ["GMAIL_ADDRESS"], os.environ["GMAIL_APP_PASSWORD"].replace(" ", ""))
             box.select("INBOX", readonly=True)
             wanted = f'"newer_than:{DAYS_OF_MAIL}d -category:promotions -category:social"'
