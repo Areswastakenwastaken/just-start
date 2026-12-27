@@ -20,8 +20,13 @@ def shot(name):
 
 def places():
     """Every text on the screen, with its middle."""
-    adb("shell", "uiautomator", "dump", "/sdcard/screen.xml")
-    page = adb("shell", "cat", "/sdcard/screen.xml")
+    for _ in range(5):  # it often fails while the star moves, and then the old picture would still be there
+        adb("shell", "rm", "-f", "/sdcard/screen.xml")
+        adb("shell", "uiautomator", "dump", "/sdcard/screen.xml")
+        page = adb("shell", "cat", "/sdcard/screen.xml")
+        if "<node " in page:
+            break
+        time.sleep(1)
     found = []
     for node in re.findall(r"<node [^>]*>", page):
         text = " ".join(re.findall(r'(?:text|content-desc|hint)="([^"]+)"', node))
@@ -39,8 +44,17 @@ def running():
     return adb("shell", "pidof", "app.unstuck").strip()
 
 
-def on_screen(text):
-    return any(text.lower() in place[0].lower() for place in places())
+def on_screen(text, tries=6):
+    for _ in range(tries):
+        if any(text.lower() in place[0].lower() for place in places()):
+            return True
+        time.sleep(2)
+    return False
+
+
+def in_front():
+    return any("ResumedActivity" in line and "app.unstuck/" in line
+               for line in adb("shell", "dumpsys", "activity", "activities").splitlines())
 
 
 def why_closed():
@@ -83,10 +97,13 @@ try:
     tap("My day")
     shot("3_day")
     print("alarms:", adb("shell", "dumpsys", "alarm").count("app.unstuck/.Reminder"))
-    for _ in range(2):  # the first Back may only close the keyboard
-        if not on_screen("Catch me up"):
-            adb("shell", "input", "keyevent", "4")
-            time.sleep(4)
+    for press in range(1, 3):  # the first Back may only close the keyboard
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(4)
+        assert in_front(), f"pressing Back {press} time(s) left the app instead of going to the first page"
+        if on_screen("Catch me up"):
+            print("Back works, after pressing it", press, "time(s)")
+            break
     adb("emu", "sms", "send", "CityPower", "Your bill of 840 rupees is due on 5 January 2027")
     adb("shell", "cmd", "notification", "allow_listener", "app.unstuck/app.unstuck.Listener")
     time.sleep(3)

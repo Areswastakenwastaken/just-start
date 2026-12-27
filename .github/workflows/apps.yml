@@ -56,6 +56,14 @@ jobs:
       - run: pip install pyinstaller pywebview httpx python-dateutil python-dotenv Pillow
       - run: pyinstaller local/desktop.spec --noconfirm
         env: { ONE_FILE: "1" }
+      - name: Get WebView2, which Windows 11 has and this computer may not have. Without it, the next step tries Edge
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile webview2.exe
+          $by = Get-AuthenticodeSignature webview2.exe
+          if ($by.Status -ne "Valid" -or $by.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "This is not from Microsoft" }
+          Start-Process .\webview2.exe -ArgumentList "/silent", "/install" -Wait
       - name: Start it once and open its page
         shell: bash
         run: python local/try_exe.py dist/Unstuck.exe

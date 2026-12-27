@@ -110,6 +110,57 @@ def read_mail(raw):
     return message(who, " ".join(text.split())[:LETTERS], when, "Gmail", str(mail["subject"] or ""))
 
 
+def has_github():
+    return MOCK or bool(os.getenv("GITHUB_TOKEN"))
+
+
+# What waits for you on GitHub: the search, what it is, and what we call it
+WAITING = (("is:pr review-requested:{me}", "review", "Review"), ("is:issue assignee:{me}", "issue", "Fix"),
+           ("is:pr author:{me} review:changes_requested", "issue", "Change your code"))
+
+
+def read_github():
+    """Issues and reviews that wait for you, as (what, kind, repository, link, last day or None). GitHub sorts them for
+    us already, so none of this goes to Sarvam."""
+    if MOCK:
+        return [("Review: Fix the login page", "review", "neha/shop #7", "https://github.com/neha/shop/pull/7", None),
+                ("Fix: The menu is too small", "issue", "neha/shop #4", "https://github.com/neha/shop/issues/4",
+                 now() + timedelta(days=3))]
+    token = os.environ["GITHUB_TOKEN"].strip()
+    if not token.startswith("github_pat_"):  # the older kind can nearly always change and delete things
+        raise CannotConnect("That is the older kind of GitHub token, which can change things. Make a fine-grained one "
+                            "that can only read.")
+    try:
+        with httpx.Client(base_url="https://api.github.com", timeout=20, headers={
+                "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}) as github:
+            answer = github.get("/user")
+            answer.raise_for_status()
+            me, found = answer.json()["login"], {}
+            for search, kind, name in WAITING:
+                answer = github.get("/search/issues", params={
+                    "q": f"is:open archived:false {search.format(me=me)}", "sort": "updated", "per_page": 15})
+                answer.raise_for_status()
+                for one in answer.json()["items"]:
+                    found.setdefault(one["html_url"], read_issue(one, kind, name))
+            return list(found.values())
+    except httpx.HTTPStatusError as problem:
+        if problem.response.status_code == 401:
+            raise CannotConnect("GitHub didn't accept the token. It may be too old. Make a new one, and save it with the gear.")
+        raise CannotConnect("GitHub is busy, or the token may not read this. Wait a minute, then try again.")
+    except (httpx.HTTPError, ValueError, KeyError):
+        raise CannotConnect("I couldn't reach GitHub. Check your internet, then try again.")
+
+
+def read_issue(one, kind, name):
+    link = one["html_url"] if one["html_url"].startswith("https://github.com/") else "https://github.com/"
+    place = "/".join(one["repository_url"].split("/")[-2:])
+    due = (one.get("milestone") or {}).get("due_on")  # such as 2027-01-05T08:00:00Z
+    last = datetime.strptime(due[:10], "%Y-%m-%d") if due else None
+    if last and last.date() < now().date():
+        last = None  # it is over already, so it says nothing about how urgent this is
+    return f"{name}: {' '.join(one['title'].split())[:120]}", kind, f"{place} #{one['number']}", link, last
+
+
 def read_calendar():
     """What is in Google Calendar in the next two weeks: a list of (start, end, title)."""
     if MOCK:

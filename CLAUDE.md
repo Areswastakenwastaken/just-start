@@ -80,8 +80,8 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    makes, and never answer schoolwork: set up headings with questions. Steps 2 to 7 above now start with
    the "Coach me instead" button. (built, only on the `art-experiments` branch)
 
-19. "Catch me up" reads mail, calendar and chats, and finds what matters. It can only read: never add code that
-   sends, changes or deletes something in someone's account. Gmail and the calendar must never work
+19. "Catch me up" reads mail, calendar, chats and GitHub, and finds what matters. It can only read: never add code that
+   sends, changes or deletes something in someone's account. Gmail, the calendar and GitHub must never work
    online, because every visitor would see the owner's (`only_here` in `app.py`). (built, only on the branch)
 20. The app learns lasting facts about the user, and never private ones such as health, religion, politics or
    income. They can see and delete everything. Don't weaken that check. (built, only on the branch)
@@ -104,7 +104,8 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `local/`: the small server and page for the phone and desktop apps. `desktop.py` opens the window (it needs
   `pip install pywebview`), `desktop.spec` makes `Unstuck.exe` and `install.ps1` installs it
 - `android/`: the Android app. `.github/workflows/apps.yml` builds it and the Windows program on GitHub
-- `connect.py`: reads Gmail, Google Calendar, shared Google Docs and exported chats
+- `connect.py`: reads Gmail, Google Calendar, shared Google Docs, exported chats and GitHub. What comes from GitHub is
+  never sent to Sarvam, and only fine-grained tokens are accepted, because older ones can change things
 - `inbox.py`: finds what matters in them, sees clashes and asks for another time
 - `about_you.py`: what the app learns about the user
 - `everyday.py`: what the everyday helpers say, and the checks that keep them honest

@@ -41,19 +41,43 @@ try:
 finally:
     stop(program)
 
-if os.name == "nt":  # without its own window it would quietly open a browser, so ask the window what it shows
+def has_webview2():
+    """Windows 11 has this part, which our window needs. GitHub's computers may not have it."""
+    import winreg
+    place = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+    for root, path in ((winreg.HKEY_LOCAL_MACHINE, rf"SOFTWARE\WOW6432Node\{place}"), (winreg.HKEY_CURRENT_USER, rf"SOFTWARE\{place}")):
+        try:
+            with winreg.OpenKey(root, path) as key:
+                if winreg.QueryValueEx(key, "pv")[0] not in ("", "0.0.0.0"):
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+def our_window():
+    """WebView2 tells us on this port which page it shows."""
+    try:
+        return '"title": "Unstuck"' in urllib.request.urlopen("http://127.0.0.1:9333/json", timeout=2).read().decode()
+    except OSError:
+        return False  # it is not open yet
+
+
+def browser_window():
+    """Without WebView2 it opens an Edge or Chrome window without an address bar."""
+    ask = "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | ForEach-Object CommandLine"
+    found = subprocess.run(["powershell", "-NoProfile", "-Command", ask], capture_output=True, text=True).stdout
+    return "--app=http://127.0.0.1" in found
+
+
+if os.name == "nt":
+    name, look = ("The window", our_window) if has_webview2() else ("No WebView2 here, so the Edge window", browser_window)
     program = start(WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9333")
     try:
-        pages = ""
-        for _ in range(60):
+        end = time.time() + 90
+        while not look():
+            assert time.time() < end and program.poll() is None, f"{name} did not open. The program ended with {program.poll()}"
             time.sleep(0.5)
-            try:
-                pages = urllib.request.urlopen("http://127.0.0.1:9333/json", timeout=2).read().decode()
-            except OSError:
-                continue  # it is not open yet
-            if '"title": "Unstuck"' in pages:
-                break
-        assert '"title": "Unstuck"' in pages, f"the window did not open: {pages[:500]}"
-        print("The window works")
+        print(name, "works")
     finally:
         stop(program)

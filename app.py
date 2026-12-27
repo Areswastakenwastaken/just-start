@@ -1049,8 +1049,11 @@ def busy_times():
 
 
 def catch_up(messages):
-    """Find what matters. Nothing of it is saved until they plan it."""
-    items = inbox.find_important(messages)
+    show_found(inbox.find_important(messages))
+
+
+def show_found(items):
+    """Say what matters. Nothing of it is saved until they plan it."""
     try:
         s.busy = busy_times()
     except connect.CannotConnect as problem:
@@ -1072,9 +1075,15 @@ def catch_up(messages):
         say_ready("Here is what matters. I can plan it for you.")
 
 
+def check_github():
+    show_found(inbox.from_github(connect.read_github()))
+    s.note = "Straight from GitHub. Sarvam didn't see it"
+
+
 def plan_found(items):
     """Put what we found into their schedule: meetings at their time, and the rest before it is due."""
-    parts = [{"what": item["what"], "about": item["what"], "minutes": 60 if item["kind"] in ("meeting", "moved") else 15,
+    minutes = {"meeting": 60, "moved": 60, "issue": 45, "review": 20}
+    parts = [{"what": item["what"], "about": item["what"], "minutes": minutes.get(item["kind"], 15),
               "kind": "fixed" if item["exact"] and item["kind"] in ("meeting", "moved") else "do",
               "day": fixer.day_name(item["when"].isoformat()) if item["when"] else "none",
               "time": f"{item['when']:%H:%M}" if item["exact"] and item["kind"] in ("meeting", "moved") else "none"}
@@ -1117,8 +1126,10 @@ def catch_page():
                     when = f" · {when_words({'start': item['when'].isoformat()})}" if item["when"] and item["exact"] else (
                         f" · by {item['when']:%a} {item['when'].day} {item['when']:%b}" if item["when"] else "")
                     clash = f" · clashes with {escape(item['clash'])}" if item["clash"] else ""
-                    name.html(f'<p class="thing plan-part"><b>{escape(item["what"])}</b>{escape(item["who"])}'
-                              f'{when}{clash}</p>')
+                    title = f"<b>{escape(item['what'])}</b>"
+                    if item.get("link"):
+                        title = f'<a href="{escape(item["link"])}" target="_blank" rel="noreferrer">{title}</a>'
+                    name.html(f'<p class="thing plan-part">{title}{escape(item["who"])}{when}{clash}</p>')
                     if item["scam"] or item["kind"] == "threat":
                         continue
                     label = "Move it" if item["clash"] else "Answer" if item["kind"] in ("reply", "hurting") else "Plan it"
@@ -1131,7 +1142,8 @@ def catch_page():
                             else:
                                 answer_message(item, inbox.ask_to_move(item, s.busy) if item["clash"] else "")
                         st.rerun()
-            rest = [item for item in found if not item["scam"] and item["kind"] in ("meeting", "moved", "pay", "deadline")
+            rest = [item for item in found if not item["scam"] and item["kind"] in ("meeting", "moved", "pay", "deadline",
+                                                                                           "issue", "review")
                     and not item["clash"]]
             if len(rest) > 1 and st.button("Plan all of it", icon=":material/calendar_add_on:", width="stretch"):
                 plan_found(rest)
@@ -1139,20 +1151,18 @@ def catch_page():
                 s.reward = f"{len(rest)} things are in your day"
                 s.pop("found")
                 st.rerun()
-        elif connect.has_phone() and st.button("Check my phone's messages", icon=":material/sms:", width="stretch"):
-            with st.spinner("Reading your messages..."):
-                try:
-                    catch_up(connect.read_phone())
-                except connect.CannotConnect as problem:
-                    s.catch_warning = str(problem)
-            st.rerun()
-        elif only_here(connect.has_gmail()) and st.button("Check my Gmail", icon=":material/mail:", width="stretch"):
-            with st.spinner("Reading your mail..."):
-                try:
-                    catch_up(connect.read_gmail())
-                except connect.CannotConnect as problem:
-                    s.catch_warning = str(problem)
-            st.rerun()
+        else:
+            ways = [("Check my phone's messages", "sms", connect.has_phone(), lambda: catch_up(connect.read_phone())),
+                    ("Check my Gmail", "mail", only_here(connect.has_gmail()), lambda: catch_up(connect.read_gmail())),
+                    ("Check my GitHub", "commit", only_here(connect.has_github()), check_github)]
+            for label, icon, there, check in ways:
+                if there and st.button(label, icon=f":material/{icon}:", width="stretch"):
+                    with st.spinner("Looking for what matters..."):
+                        try:
+                            check()
+                        except connect.CannotConnect as problem:
+                            s.catch_warning = str(problem)
+                    st.rerun()
     answer = get_answer("Something else? Paste it here" if found else "Or paste a message here",
                         None if found else "A chat, or a screenshot")
     if answer:

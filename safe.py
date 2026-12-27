@@ -15,7 +15,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 MARK = b"UNSTUCK-LOCKED-1\n"  # a locked file starts with this. Without it, it is an older one that was not locked
-SECRETS = ("SARVAM_API_KEY", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "CALENDAR_LINK")
+SECRETS = ("SARVAM_API_KEY", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "CALENDAR_LINK", "GITHUB_TOKEN")
 
 
 class Piece(ctypes.Structure):
