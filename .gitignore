@@ -7,3 +7,10 @@ histories/
 spending.json
 .streamlit/secrets.toml
 .DS_Store
+
+# Built by the Android and desktop apps
+android/app/src/main/python/unstuck/
+android/.gradle/
+android/**/build/
+build/
+dist/

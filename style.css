@@ -98,7 +98,7 @@
 .st-key-panel .st-key-kinds button { min-height: 46px; padding: 0 12px; border: 1px solid #263044; border-radius: 14px; background: #090c14cc; }
 .st-key-kinds button :is(div, span) { justify-content: flex-start; }
 .st-key-panel .st-key-kinds > :last-child button { border-color: transparent; background: none; }  /* Back */
-.st-key-todos, .st-key-reminders { max-height: 30vh; overflow-y: auto; gap: 2px; scrollbar-width: thin; }
+.st-key-todos, .st-key-found, .st-key-facts, .st-key-reminders { max-height: 30vh; overflow-y: auto; gap: 2px; scrollbar-width: thin; }
 /* The tick shows no word, but a screen reader still says "Done" */
 .st-key-todos [data-testid="stColumn"]:first-child button p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .st-key-message textarea { max-height: 26vh; }
@@ -170,7 +170,8 @@ a.thing i { position: absolute; right: 4px; top: 50%; transform: translateY(-50%
   .st-key-panel :is(.stButton, .stPopover) button, .copy { min-height: 44px; }
   .st-key-panel [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; }
   .st-key-panel [data-testid="stColumn"] { min-width: 0; flex: 1 1 0; }
-  .st-key-todos [data-testid="stColumn"]:nth-child(2) { flex: 5 1 0; }
+  .st-key-todos [data-testid="stColumn"]:nth-child(2), :is(.st-key-found, .st-key-facts) [data-testid="stColumn"]:first-child { flex: 5 1 0; }
+  :is(.st-key-found, .st-key-facts) [data-testid="stColumn"]:nth-child(2) { flex: 1.4 1 0; }
   .st-key-panel :is([data-testid="stLinkButton"] a, .stDownloadButton button) { min-height: 44px; }
   .st-key-panel [data-testid="stColumn"] :is(.stButton, .stPopover) button p { font-size: .82rem; line-height: 1.2; }
 }

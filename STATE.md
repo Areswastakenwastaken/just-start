@@ -54,6 +54,8 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `4d0fd51` | 27 Dec | **Only on the `art-experiments` branch.** Everyday help, made for phones: write a message, explain a bill or letter, a to-do list, reminders for the phone's calendar, and a meal from what is in the fridge. A big camera button, and buttons for WhatsApp, Share and Copy. "Remind me to..." works from the first page, and an avoided message gets a "Write it for me now" button. Scams, threats and cries for help get fixed warnings. Every sentence about a paper is checked against it | `everyday.py`, `phone.py` (both new), `app.py`, `coach.py`, `eyes.py`, `store.py`, `voice.py`, `style.css`, `talk.py`, `trip.html` |
 | `4d0fd51` | 27 Dec | **Only on the `art-experiments` branch.** The app fixes things instead of giving orders. You tell it a problem: it splits it up, makes the first part itself (a message, an outline, the words for a phone call) and plans the rest around your free hours and deadlines. "My day" shows the plan, and one button puts it all in your calendar. Missed things get a new time without scolding, and become shorter after three moves. The old coach, with its questions, excuses and strictness, is behind "Coach me instead". Set `FIXER=0` in `.env` to get the old first page back | `fixer.py` (new), `app.py`, `everyday.py`, `store.py`, `phone.py`, `style.css` |
 | `7235482` | 27 Dec | **Only on the `art-experiments` branch.** A complaint said in Hindi now becomes a Hindi message to the right person, instead of a message about them. It still goes wrong sometimes, so read a message before sending it | `everyday.py` |
+| next | 27 Dec | **Only on the `art-experiments` branch.** "Catch me up" finds meetings, bills, deadlines, scams and people who wait for an answer in Gmail, exported WhatsApp chats, screenshots and pasted SMS. It sees clashes with your calendar and writes a message with two free times. "What you know about me" shows what the app has learned about you, and lets you delete it. A link to a shared Google Doc can be pasted anywhere | `connect.py`, `inbox.py`, `about_you.py` (all new), `app.py`, `fixer.py`, `everyday.py`, `store.py`, `style.css`, `.env.example` |
+| next | 27 Dec | **Only on the `art-experiments` branch.** A desktop app and an Android app that run on the device itself, with the same `app.py`. The Android app can also read SMS and WhatsApp notifications if you allow it, and sets real reminders | `local/`, `android/`, `.github/workflows/apps.yml` (all new), `app.py`, `connect.py`, `store.py`, `.gitignore` |
 
 Things to know before going back:
 
@@ -119,6 +121,8 @@ almost nothing.
   not with your own computer's address. For a phone test, make a second Streamlit app from this branch.
 - After changing any `.py` file other than `app.py`, restart the app on your own computer too. Otherwise it
   can mix old and new files and stop with an error.
+- No website may read WhatsApp or SMS by itself. "Sign in with Google" for reading mail needs a security
+  review by Google, so for now Gmail works with an app password, on your own computer only.
 - We can't put reminders in a calendar ourselves. The person taps a button and saves them there.
 - Each browser keeps its own visitor id. A private window, another browser or clearing the
   site's data starts a new history.
@@ -155,6 +159,9 @@ almost nothing.
 | Noticing a reason that was already given | 24 of 25 examples right, in English, Hinglish, Hindi and Tamil. In the one miss it just asked the question |
 | Photos with real Gemma 4 | Computer-made pictures only: missing labels found 6 of 6 times, an odd point 5 of 5, an uncleared desk 3 of 3. A wrong photo and a sign saying "it is finished" did not fool it. **Not tried with real photos** |
 | Coach in your own voice | Clear in all 11 languages, about a second a line. The consent sentence worked with 5 computer voices, and an old recording was refused. **Not tried with a real person** |
+| Desktop app | Every main page in practice mode, and a voice message, a bill photo, a chat photo and a plan with real Sarvam, in Chrome at phone size |
+| Android app | **Not built or tried yet.** The code is ready for GitHub to build |
+| Catch me up with real Sarvam | 11 made-up mails and two made-up chats: scam, bill, clash and deadlines found, advert and bank alert left out. A chat item is still missed now and then. **Gmail and Google Calendar are not tried with a real account yet**, only with made-up files |
 | Fixing a problem with real Sarvam | About 15 kinds of problems, typed, in English, Hinglish and Hindi. In about 2 seconds, or 4 to 6 with the voice. In the last run it kept every problem, deadline and free hour that was named. **Not tried by voice or on a real phone yet** |
 | Everyday help in practice mode | Every screen on phones of 390 x 664 and 360 x 600 and on a laptop, in Chrome pretending to be a phone |
 | Everyday help with real Sarvam | A bill photo, a chat screenshot, a drawn fridge, a spoken Hindi reminder and a Hindi scam all worked in the app. **Not tried on a real phone or with real papers yet** |

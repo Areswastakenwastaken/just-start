@@ -1,0 +1,217 @@
+"""Reads your mail, calendar, documents and chats. It can only read: nothing here can send, change or
+delete anything.
+
+Gmail and the calendar need two secrets in .env, so they only work on your own computer. No website
+may read WhatsApp or SMS, so those come in as an exported chat, a screenshot or pasted text."""
+import email
+import email.policy
+import imaplib
+import os
+import re
+from datetime import datetime, timedelta, timezone
+from html import unescape
+
+import httpx  # comes with sarvamai
+from dateutil.rrule import rrulestr  # comes with Streamlit
+
+from store import INDIA, now
+from voice import MOCK
+
+try:
+    import phone_access  # only inside the Android app
+except ImportError:
+    phone_access = None
+
+DAYS_OF_MAIL, MOST_MAIL, LETTERS = 3, 25, 1500
+DAYS_AHEAD = 14
+
+
+class CannotConnect(Exception):
+    """The message is shown to the user, so keep it simple."""
+
+
+def has_gmail():
+    return MOCK or bool(os.getenv("GMAIL_ADDRESS") and os.getenv("GMAIL_APP_PASSWORD"))
+
+
+def has_phone():
+    return phone_access is not None
+
+
+def read_phone():
+    """SMS and WhatsApp notifications of the last days, in the Android app. The phone asks first."""
+    found = [message(one["who"], one["text"], datetime.fromtimestamp(one["when"] / 1000, INDIA).replace(tzinfo=None),
+                     one["where"]) for one in phone_access.messages(DAYS_OF_MAIL)]
+    if not found:
+        raise CannotConnect("I found no messages. Allow SMS, and switch Unstuck on under notification access. "
+                            "WhatsApp messages count from then on.")
+    return sorted(found, key=lambda one: one["when"], reverse=True)
+
+
+def set_reminders(schedule):
+    """In the Android app every part of the schedule becomes a real reminder on the phone."""
+    if phone_access:
+        phone_access.remind([(int(datetime.fromisoformat(part["start"]).replace(tzinfo=INDIA).timestamp() * 1000),
+                              part["what"]) for part in schedule[:60]])
+
+
+def has_calendar():
+    return MOCK or bool(os.getenv("CALENDAR_LINK"))
+
+
+def message(who, text, when, where, subject=""):
+    return {"who": who, "text": text, "when": when, "where": where, "subject": subject}
+
+
+def read_gmail():
+    """The last few days of the inbox, without adverts. It is opened read-only, and mails stay unread."""
+    if MOCK:
+        return [message("Neha Rao", "Can we move our review to Friday at 4 pm? Neha", now(), "Gmail", "Review"),
+                message("City Power", "Your bill of 1,846 rupees is due on 5 January 2027.", now(), "Gmail", "Bill")]
+    try:
+        with imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=20) as box:
+            box.login(os.environ["GMAIL_ADDRESS"], os.environ["GMAIL_APP_PASSWORD"].replace(" ", ""))
+            box.select("INBOX", readonly=True)
+            wanted = f'"newer_than:{DAYS_OF_MAIL}d -category:promotions -category:social"'
+            _, found = box.uid("SEARCH", "X-GM-RAW", wanted)
+            mails = []
+            for number in reversed(found[0].split()[-MOST_MAIL:]):
+                _, parts = box.uid("FETCH", number, "(BODY.PEEK[]<0.60000>)")  # PEEK leaves it unread
+                raw = next((part[1] for part in parts if isinstance(part, tuple)), None)
+                if raw:
+                    mails.append(read_mail(raw))
+            return mails
+    except imaplib.IMAP4.error:
+        raise CannotConnect("Gmail didn't accept the address or the app password. Check them in .env, then "
+                            "restart the app.")
+    except OSError:
+        raise CannotConnect("I couldn't reach Gmail. Check your internet, then try again.")
+
+
+def read_mail(raw):
+    """One raw mail as who, subject, when and plain text."""
+    mail = email.message_from_bytes(raw, policy=email.policy.default)
+    body = mail.get_body(("plain", "html"))
+    try:
+        text = body.get_content() if body else ""
+    except (LookupError, ValueError):  # a strange or cut-off encoding
+        text = ""
+    if body and body.get_content_subtype() == "html":
+        text = unescape(re.sub(r"<[^>]+>", " ", re.sub(r"(?is)<(style|script).*?</\1>", " ", text)))
+    text = re.split(r"\n\s*(?:On .{5,120} wrote:|-----Original Message)", text)[0]  # only the new part
+    try:
+        when = mail["date"].datetime
+        when = when.astimezone(INDIA).replace(tzinfo=None) if when.tzinfo else when
+    except (AttributeError, TypeError, ValueError):
+        when = now()
+    who = re.sub(r"\s*<.*?>|\"", "", str(mail["from"] or "Someone")).strip() or "Someone"
+    return message(who, " ".join(text.split())[:LETTERS], when, "Gmail", str(mail["subject"] or ""))
+
+
+def read_calendar():
+    """What is in Google Calendar in the next two weeks: a list of (start, end, title)."""
+    if MOCK:
+        day = now().replace(hour=16, minute=0, second=0, microsecond=0) + timedelta(days=1)
+        return [(day, day + timedelta(hours=1), "Dentist")]
+    link = os.environ["CALENDAR_LINK"].strip()
+    if not link.startswith("https://calendar.google.com/calendar/ical/"):
+        raise CannotConnect("That calendar link isn't right. Copy the \"secret address in iCal format\".")
+    try:
+        answer = httpx.get(link, timeout=20, follow_redirects=True)
+        answer.raise_for_status()
+    except httpx.HTTPError:
+        raise CannotConnect("I couldn't open your calendar. Check the link in .env, then restart the app.")
+    return read_events(answer.text)
+
+
+def read_events(text, today=None):
+    """Read a calendar file. Long lines are folded: the rest starts with a space on the next line."""
+    today = today or now()
+    last, events = today + timedelta(days=DAYS_AHEAD), []
+    for block in re.sub(r"\r?\n[ \t]", "", text).split("BEGIN:VEVENT")[1:]:
+        lines = [line for line in block.split("END:VEVENT")[0].splitlines() if ":" in line]
+        field = {re.split("[;:]", line)[0]: line for line in lines}
+        try:
+            start = read_time(field["DTSTART"])
+            end = read_time(field["DTEND"]) if "DTEND" in field else start + timedelta(hours=1)
+        except (KeyError, ValueError):
+            continue
+        if "VALUE=DATE:" in field["DTSTART"] or "STATUS:CANCELLED" in block:
+            continue  # a birthday or a holiday fills no time
+        title = field.get("SUMMARY", ":Busy").split(":", 1)[1].replace("\\,", ",").strip()
+        starts = [start]
+        if "RRULE" in field:
+            rule = re.sub(r"UNTIL=(\d{8})\w*", r"UNTIL=\1T235959", field["RRULE"].split(":", 1)[1])
+            try:
+                starts = rrulestr(rule, dtstart=start).between(today - timedelta(days=1), last)
+            except ValueError:
+                pass
+        skipped = {read_time("X:" + when) for line in lines if line.startswith("EXDATE")
+                   for when in line.split(":", 1)[1].split(",") if re.fullmatch(r"\d{8}T\d{6}Z?", when)}
+        events += [(when, when + (end - start), title) for when in starts
+                   if when not in skipped and when + (end - start) > today and when < last]
+    return sorted(events)
+
+
+def read_time(line):
+    """DTSTART;TZID=Asia/Kolkata:20270105T160000 or one that ends in Z, which is London time."""
+    text = line.split(":", 1)[1].strip()
+    if text.endswith("Z"):
+        moment = datetime.strptime(text, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+        return moment.astimezone(INDIA).replace(tzinfo=None)
+    return datetime.strptime(text, "%Y%m%dT%H%M%S" if "T" in text else "%Y%m%d")
+
+
+DOC = re.compile(r"https://docs\.google\.com/document/d/([\w-]{20,})\S*")
+
+
+def open_docs(text):
+    """Replace a Google Docs link with what the document says. Only works if it is shared by link."""
+    found = DOC.search(text)
+    if not found or MOCK:
+        return text
+    try:
+        answer = httpx.get(f"https://docs.google.com/document/d/{found[1]}/export?format=txt", timeout=20,
+                           follow_redirects=True)
+    except httpx.HTTPError:
+        raise CannotConnect("I couldn't reach Google Docs. Check your internet, then try again.")
+    if answer.status_code != 200 or "text/plain" not in answer.headers.get("content-type", ""):
+        raise CannotConnect("I can't open that document. In Google Docs, press Share and choose \"Anyone with "
+                            "the link\", or download it and send me the file.")
+    return f"{text.replace(found[0], '').strip()}\n\n{answer.content.decode('utf-8-sig')[:20_000]}".strip()
+
+
+# 27/12/26, 4:10 pm - Neha: hello        and on an iPhone: [27/12/26, 4:10:05 PM] Neha: hello
+CHAT = re.compile(r"^\W*(\d{1,2})[/.](\d{1,2})[/.](\d{2,4}),?\s+(\d{1,2}):(\d\d)(?::\d\d)?\s*([ap]\.?m\.?)?\]?\s*"
+                  r"(?:-\s*)?([^:]{1,40}): (.*)$", re.I)
+
+
+# Words that go with a day or a time, in English and Hinglish
+WHEN = re.compile(r"\d|today|tonight|tomorrow|day\b|week|month|morning|evening|night|soon|due|deadline|\baaj\b|\bkal\b|parso|"
+                  r"subah|shaam|raat|आज|कल|परसों", re.I)
+
+
+def read_chat(text):
+    """An exported WhatsApp chat, or anything else that was pasted, such as an SMS."""
+    messages = []
+    for line in text.replace("\u202f", " ").replace("\u200e", "").splitlines():
+        found = CHAT.match(line)
+        if found:
+            day, month, year, hour, minute, half, who, words = found.groups()
+            hour = int(hour) % 12 + (12 if half.lower().startswith("p") else 0) if half else int(hour)
+            try:
+                when = datetime(int(year) % 100 + 2000, int(month), int(day), hour, int(minute))
+            except ValueError:
+                continue
+            messages.append(message(who.strip(), words, when, "WhatsApp"))
+        elif messages:
+            messages[-1]["text"] += "\n" + line  # the same message goes on
+    if not messages:
+        return [message("Someone", text.strip()[:4000], now(), "Message")]
+    recent = [one for one in messages if one["when"] > messages[-1]["when"] - timedelta(days=DAYS_OF_MAIL)][-80:]
+    talk = "\n".join(f"{one['who']}: {one['text']}" for one in recent)[-4000:]
+    # A busy chat is too much for one question, so read the messages that name a time one by one
+    timed = [one for one in recent if WHEN.search(one["text"]) and one["who"] not in ("Me", "You")][-20:]
+    others = [one["who"] for one in recent if one["who"] not in ("Me", "You")] or ["Someone"]
+    return [*timed, {**message(others[-1], talk, recent[-1]["when"], "WhatsApp"),
+                     "whole_chat": True}]

@@ -6,6 +6,7 @@ important parts are not left to the model: Prism checks if something is safe, an
 code works out the dates, checks the numbers and writes the calendar file."""
 import re
 import uuid
+from calendar import day_name, month_name
 from datetime import datetime, timedelta, timezone
 from difflib import get_close_matches
 from urllib.parse import quote
@@ -643,12 +644,21 @@ def read_reminders(answer, today, early="0", old_days=()):
     return sorted(set(found))[:15]
 
 
+FULL_NAMES = [name.lower() for name in (*month_name[1:], *day_name)]
+
+
 def find_day(text, today, hour, minute):
     """The next time that it is +2, tomorrow, 5, Friday, 12 March or 12 March 2027.
     None if there is no such day."""
     # "next Friday", "5th", "05" and "12 March, 2027" become "friday", "5", "5" and "12 march 2027"
     text = re.sub(r"^(every|next|this|on)\s+(?!day)|(?<=\d)(st|nd|rd|th)\b|\b0+(?=\d)|,", "",
                   text.lower().strip())
+    # "Tue 29 Dec" and "December 29" become "29 december", and "tue" becomes "tuesday"
+    for full in FULL_NAMES:
+        text = re.sub(rf"\b{full[:3]}(t|s|r|rs|nes|urs)?\b\.?", full, text)
+    text = re.sub(r"^([a-z]+) (\d{1,2})\b(?! (?:january|february|march|april|may|june|july|august|september|"
+                  r"october|november|december))", r"\2 \1", text)
+    text = re.sub(r"^[a-z]+day (?=\d)|(?<=^\d) [a-z]+day$|(?<=^\d\d) [a-z]+day$", "", text)
     start = today.replace(hour=hour, minute=minute, second=0, microsecond=0)
     if text in SOON or re.fullmatch(r"\+\d+", text):
         day = start + timedelta(days=SOON.get(text) if text in SOON else int(text))

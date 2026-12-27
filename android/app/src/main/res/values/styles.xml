@@ -1,0 +1,8 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#04050A</item>
+        <item name="android:statusBarColor">#04050A</item>
+        <item name="android:navigationBarColor">#04050A</item>
+        <item tools:targetApi="35" name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>

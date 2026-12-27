@@ -80,6 +80,16 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    makes, and never answer schoolwork: set up headings with questions. Steps 2 to 7 above now start with
    the "Coach me instead" button. (built, only on the `art-experiments` branch)
 
+19. "Catch me up" reads mail, calendar and chats, and finds what matters. It can only read: never add code that
+   sends, changes or deletes something in someone's account. Gmail and the calendar must never work
+   online, because every visitor would see the owner's (`only_here` in `app.py`). (built, only on the branch)
+20. The app learns lasting facts about the user, and never private ones such as health, religion, politics or
+   income. They can see and delete everything. Don't weaken that check. (built, only on the branch)
+
+21. The same `app.py` also runs as an Android app and a desktop app, without Streamlit. `local/streamlit.py`
+   stands in for it and knows only the commands that we use, so a new `st.` command must be added there
+   and in `local/page.html` too. Never put a key in these apps: people type in their own.
+
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
 ## Files
@@ -90,6 +100,11 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
   reads PDFs, Word files and photos
 - `eyes.py`: looks at photos with Gemma 4, an open model from Token Factory
 - `fixer.py`: splits a problem up, makes the first part and fits the rest into the user's days
+- `local/`: the small server and page for the phone and desktop apps. `desktop.py` opens the window
+- `android/`: the Android app. `.github/workflows/apps.yml` builds it and the Windows program on GitHub
+- `connect.py`: reads Gmail, Google Calendar, shared Google Docs and exported chats
+- `inbox.py`: finds what matters in them, sees clashes and asks for another time
+- `about_you.py`: what the app learns about the user
 - `everyday.py`: what the everyday helpers say, and the checks that keep them honest
 - `phone.py`: the camera button, the WhatsApp, Share and Copy buttons, and a copy of the to-do list in
   the browser. They are in JavaScript because Streamlit doesn't have them
@@ -159,4 +174,4 @@ and say so if another file has to change.
   basic Python and must be able to explain the code to judges.
 - After every change to the app, add a row to the version history in `STATE.md`, so the
   team can go back if something breaks. `STATE.md` also explains how to go back.
-- Out of scope: logins, calendar sync, a mobile app.
+- Out of scope: logins, writing to calendars or accounts, an iPhone app.

@@ -4,6 +4,7 @@ import os
 import random
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from html import escape
 from pathlib import Path
@@ -14,11 +15,14 @@ from dotenv import load_dotenv
 
 load_dotenv()  # must come before the imports below, which read settings
 
+import about_you
 import budget
 import coach
+import connect
 import everyday
 import eyes
 import fixer
+import inbox
 import phone
 import reader
 import rocket
@@ -56,6 +60,7 @@ if "visitor" not in s:
         st.stop()  # the browser answers in a moment, and then the page runs again
     s.visitor = visitor
 # If our copy of a list was lost, their phone may still have one
+store.AFTER_SAVING[:] = [connect.set_reminders]
 saved = phone.keep_in_pocket("todos", store.load_todos(), lost=not store.has_list(), keep=bool(s.visitor))
 if saved:
     store.change_todos(add=[str(thing)[:200] for thing in saved])
@@ -73,6 +78,12 @@ if FIXER and "looked" not in s:  # once each visit: what was missed gets a new t
     if moved:
         s.reward = f"I found a new time for {len(moved)} thing{'s' if len(moved) > 1 else ''} you missed"
 
+    soon = [part for part in store.load_schedule()
+            if timedelta() < datetime.fromisoformat(part["start"]) - store.now() < timedelta(hours=1)]
+    if soon and "reward" not in s:
+        start = datetime.fromisoformat(soon[0]["start"])
+        s.reward = f"Coming up at {everyday.clock(start)}: {soon[0]['what']}"
+
 # Today's points make the star grow old. The app's name shows on the first page only.
 rocket.draw(store.points_today(), show_title=s.stage == "task")
 
@@ -89,9 +100,9 @@ chosen = None if s.coach_language == SAME_AS_ME else s.coach_language
 def get_answer(hint="Or type, or add a file", photo=None):
     """Let the user speak, type or add a file. Returns (text, language), or None if waiting.
     photo is what the big camera button says. It takes files too, so then the box is only for words."""
-    picked = phone.photo_button(photo, key=f"photo_{s.kind}") if photo else None
-    if s.stage == "everyday":
-        words = st.chat_input(hint, key="answer_everyday")
+    picked = phone.photo_button(photo, key=f"photo_{s.get('kind', s.stage)}") if photo else None
+    if s.stage in ("everyday", "catch", "about"):
+        words = st.chat_input(hint, key=f"answer_{s.stage}")
         typed = words and SimpleNamespace(text=words, audio=None, files=[])
     else:
         typed = st.chat_input(hint, key=f"answer_{s.stage}", accept_file=True,
@@ -135,14 +146,25 @@ def read_answer(sent):
         if s.stage in ("blocker", "details"):
             st.info("Got your file. Now answer my question.")
             return None
-        text = (everyday.PHOTO_ONLY if s.stage == "everyday"
+        text = (everyday.PHOTO_ONLY if s.stage in ("everyday", "catch")
                 else "Here is my work." if s.stage in ("check_in", "help")
                 else f"The task in my file, {sent.files[0].name}")
         return s.stage, text, language
+    if connect.DOC.search(text):  # a link to a Google document, so read what it says
+        try:
+            with st.spinner("Opening your document..."):
+                opened = connect.open_docs(text)
+        except connect.CannotConnect as problem:
+            st.warning(str(problem))
+            return None
+        if s.stage in ("everyday", "catch"):
+            return s.stage, opened, language
+        s.reference, s.reference_name = opened, "your document"
+        text = connect.DOC.sub("", text).strip() or "The task in my document"
     danger = coach.find_danger(text)
     if danger == "crisis":
         show_care(language)
-    if danger == "harmful" and s.get("kind") != "explain":  # explaining a nasty message is fine
+    if danger == "harmful" and s.get("kind") != "explain" and s.stage != "catch":  # explaining a nasty message is fine
         st.warning("I can't help with something that could hurt someone. "
                    "Tell me about something else.")
         return None
@@ -203,6 +225,8 @@ def see(photo, step):
     """Put a photo into words. Returns "" for a page of writing, because Document AI reads those
     better. If this fails, reading its text may still work."""
     try:
+        if s.stage == "catch":
+            return eyes.read_chat(photo)
         if s.stage != "everyday":
             return eyes.describe(photo, step)
         if s.get("kind") == "cook":
@@ -285,7 +309,7 @@ def show_line(text, note="", always=True, headings=False):
 
 def show_coach(note=""):
     # In everyday help and on the schedule there is something to read, so the words always show
-    show_line(s.line, note, always=not s.audio or s.stage in ("care", "everyday", "part", "day"),
+    show_line(s.line, note, always=not s.audio or s.stage in ("care", "everyday", "part", "day", "catch"),
               headings=bool(s.get("result")) and s.get("kind") in ("explain", "cook"))
     if s.audio:
         replay.audio(s.audio, format="audio/wav", autoplay=True)
@@ -761,12 +785,22 @@ def fix(problem):
     schedule, tomorrow = store.load_schedule(), None
     if coach.is_unwell(problem):  # then nothing starts today
         tomorrow = store.now().replace(hour=fixer.DAY_STARTS, minute=0) + timedelta(days=1)
-    parts, free, busy = fixer.split_up(problem, reference)
+    me = store.load_me()
+    hours = ". ".join(fact for fact in me["facts"] if re.search(r"\d|morning|evening|night|afternoon", fact))
+    with ThreadPoolExecutor() as pool:
+        learned = pool.submit(about_you.learn, problem)  # at the same time, so that nobody waits for it
+        parts, free, busy = fixer.split_up(problem, reference, hours=hours)
+    if learned.result():
+        store.save_me(about_you.add(me, learned.result()))
     new = fixer.make_schedule(parts, free, busy, schedule, start=tomorrow)
+    best = about_you.best_time(me)
+    if best and free == (fixer.DAY_STARTS, fixer.DAY_ENDS):  # when they get most done, if it still fits
+        better = fixer.make_schedule(parts, about_you.HOURS[best], busy, schedule, start=tomorrow)
+        new = new if any(part["late"] for part in better) else better
     group = new[0]["id"]
     # The first thing that we can make is made now, wherever it is in the schedule
     first = next((part for part in new if part["kind"] in ("message", "call", "make")), new[0])
-    first["starter"] = fixer.do_it(first, reference, language=my_wish())
+    first["starter"] = fixer.do_it(first, reference, language=my_wish(), facts="\n".join(me["facts"]))
     for part in new:
         part["group"], part["from_list"] = group, s.get("from_list")
     store.save_schedule(sorted(schedule + new, key=lambda part: part["start"]))
@@ -803,6 +837,7 @@ def finish_part(part):
     """It is done, so take it off the schedule and make the star older."""
     schedule = [other for other in store.load_schedule() if other["id"] != part["id"]]
     store.save_schedule(schedule)
+    store.save_me(about_you.count(store.load_me(), "done", about_you.part_of_day(store.now())))
     reward = reward_chore(part["what"])
     if not any(other.get("group") == part.get("group") for other in schedule):
         reward = give_points(store.FINISH_POINTS, "That problem is solved.")
@@ -932,6 +967,7 @@ def put_off(part):
     """No scolding: it gets a new time. After three times it also gets shorter."""
     schedule, moved = fixer.move(part, store.load_schedule())
     store.save_schedule(schedule)
+    store.save_me(about_you.count(store.load_me(), "moved", part["kind"]))
     s.reward = f"Moved to {when_words(moved)}"
     after_part(schedule)
     say_ready("It kept getting in the way, so I made it shorter and moved it." if moved["moved"] >= 3
@@ -986,6 +1022,174 @@ def day_page():
                 store.save_schedule(fixer.change("not today" if wish == "later" else said, schedule))
                 say_ready("I've changed your plan. Have a look.")
         next_page()
+    if plain_button(st, "Back"):
+        forget_task()
+        st.rerun()
+
+
+def only_here(works):
+    """Your mail and calendar only work on your own computer. Online, everyone would see the owner's."""
+    return works and (voice.MOCK or s.visitor is None)
+
+
+def busy_times():
+    """Everything with a set time: the calendar and our own schedule."""
+    busy = connect.read_calendar() if only_here(connect.has_calendar()) else []
+    return busy + [(start, start + timedelta(minutes=part["minutes"]), part["what"])
+                   for part in store.load_schedule() for start in [datetime.fromisoformat(part["start"])]]
+
+
+def catch_up(messages):
+    """Find what matters. Nothing of it is saved until they plan it."""
+    items = inbox.find_important(messages)
+    try:
+        s.busy = busy_times()
+    except connect.CannotConnect as problem:
+        s.busy, s.catch_warning = [], str(problem)
+    s.found = inbox.find_clashes(items, s.busy)
+    clashes, scams = sum(bool(item["clash"]) for item in items), sum(item["scam"] for item in items)
+    if not items:
+        say_ready("Nothing needs you. You're all caught up.")
+    elif scams == len(items):
+        say_ready("Careful, that looks like a scam. Don't answer it, pay or share a code.")
+    elif clashes:
+        say_ready("Two things are at the same time. I can ask to move one.")
+    else:
+        say_ready("Here is what matters. I can plan it for you.")
+    s.note = everyday.SCAM_NOTE if scams else ""
+
+
+def plan_found(items):
+    """Put what we found into their schedule: meetings at their time, and the rest before it is due."""
+    parts = [{"what": item["what"], "about": item["what"], "minutes": 60 if item["kind"] in ("meeting", "moved") else 15,
+              "kind": "fixed" if item["exact"] and item["kind"] in ("meeting", "moved") else "do",
+              "day": fixer.day_name(item["when"].isoformat()) if item["when"] else "none",
+              "time": f"{item['when']:%H:%M}" if item["exact"] and item["kind"] in ("meeting", "moved") else "none"}
+             for item in items]
+    schedule = store.load_schedule()
+    new = fixer.make_schedule(parts, (fixer.DAY_STARTS, fixer.DAY_ENDS), [], schedule)
+    for part in new:
+        part["group"] = part["id"]
+    store.save_schedule(sorted(schedule + new, key=lambda part: part["start"]))
+
+
+def answer_message(item, text=""):
+    """Open the message page for an answer. text is one that we wrote already."""
+    language = s.get("language", "en-IN")
+    forget_task()
+    s.stage, s.kind, s.language = "everyday", "message", language
+    s.reference, s.note = f"{item['who']}: {item['text']}", item["what"]
+    if text:
+        s.result, s.edits = text, 1
+        say_ready("Read it, then send it.")
+    else:
+        say_ready("What should I answer?")
+
+
+def catch_page():
+    """What matters in their mail, calendar and chats."""
+    found = s.get("found")
+    if s.get("line"):
+        show_coach(s.get("note", ""))
+    else:
+        show_line("Show me your messages. I'll find what matters.",
+                  note="A chat export, a screenshot, or paste an SMS. Sarvam reads it, and we don't save it")
+    if "catch_warning" in s:
+        st.warning(s.pop("catch_warning"))
+    with st.container(key="answer"):
+        if found:
+            with st.container(key="found"):
+                for item in found:
+                    name, act = st.columns([5, 2], vertical_alignment="center")
+                    when = f" · {when_words({'start': item['when'].isoformat()})}" if item["when"] and item["exact"] else (
+                        f" · by {item['when']:%a} {item['when'].day} {item['when']:%b}" if item["when"] else "")
+                    clash = f" · clashes with {escape(item['clash'])}" if item["clash"] else ""
+                    name.html(f'<p class="thing plan-part"><b>{escape(item["what"])}</b>{escape(item["who"])}'
+                              f'{when}{clash}</p>')
+                    if item["scam"]:
+                        continue
+                    label = "Move it" if item["clash"] else "Answer" if item["kind"] == "reply" else "Plan it"
+                    if plain_button(act, label, key=f"act_{item['id']}"):
+                        with st.spinner("Working on it..."):
+                            if label == "Plan it":
+                                plan_found([item])
+                                s.found = [other for other in found if other is not item]
+                                s.reward = "It's in your day"
+                            else:
+                                answer_message(item, inbox.ask_to_move(item, s.busy) if item["clash"] else "")
+                        st.rerun()
+            rest = [item for item in found if not item["scam"] and item["kind"] != "reply" and not item["clash"]]
+            if len(rest) > 1 and st.button("Plan all of it", icon=":material/calendar_add_on:", width="stretch"):
+                plan_found(rest)
+                s.stage, s.note, s.line = "day", "", None
+                s.reward = f"{len(rest)} things are in your day"
+                s.pop("found")
+                st.rerun()
+        elif connect.has_phone() and st.button("Check my phone's messages", icon=":material/sms:", width="stretch"):
+            with st.spinner("Reading your messages..."):
+                try:
+                    catch_up(connect.read_phone())
+                except connect.CannotConnect as problem:
+                    s.catch_warning = str(problem)
+            st.rerun()
+        elif only_here(connect.has_gmail()) and st.button("Check my Gmail", icon=":material/mail:", width="stretch"):
+            with st.spinner("Reading your mail..."):
+                try:
+                    catch_up(connect.read_gmail())
+                except connect.CannotConnect as problem:
+                    s.catch_warning = str(problem)
+            st.rerun()
+    answer = get_answer("Something else? Paste it here" if found else "Or paste a message here",
+                        None if found else "A chat, or a screenshot")
+    if answer:
+        with st.spinner("Looking for what matters..."):
+            said, s.language = answer
+            text = s.pop("reference", "") if said == everyday.PHOTO_ONLY else said
+            catch_up(connect.read_chat(text))
+        next_page()
+    if plain_button(st, "Back"):
+        forget_task()
+        st.rerun()
+
+
+def about_page():
+    """Everything the app has learned about them. They can delete one thing, or all of it."""
+    me = store.load_me()
+    if "portrait" not in s:
+        with st.spinner("Thinking about you..."):
+            s.portrait = about_you.portrait(me, language=my_wish())
+            s.line, s.audio, s.line_language = s.portrait, None, chosen
+    show_line(s.portrait, note="Nothing private is kept, and you can delete any of it")
+    known = me["facts"] + about_you.habits(me)
+    with st.container(key="answer"):
+        if known:
+            with st.container(key="facts"):
+                for number, fact in enumerate(known):
+                    name, act = st.columns([5, 2], vertical_alignment="center")
+                    name.html(f'<p class="thing">{escape(fact)}</p>')
+                    if number < len(me["facts"]) and plain_button(act, "Forget", key=f"forget_{number}_{fact}"):
+                        store.save_me({**me, "facts": [other for other in me["facts"] if other != fact]})
+                        s.pop("portrait")
+                        st.rerun()
+    answer = get_answer("Tell me something about you")
+    if answer:
+        with st.spinner("Remembering..."):
+            learned = about_you.learn(answer[0])
+            s.language = answer[1]
+            if learned:
+                store.save_me(about_you.add(me, learned))
+                s.pop("portrait")
+            s.reward = "I'll remember that" if learned else "I only keep lasting things, and nothing private"
+        next_page()
+    voice_button, wipe = st.columns(2)
+    if plain_button(voice_button, "Coach's voice", icon=":material/graphic_eq:"):
+        s.word, s.stage = random.choice(voice.WORDS), "voice"
+        s.line = s.audio = None
+        st.rerun()
+    if known and plain_button(wipe, "Forget everything"):
+        store.forget_me()
+        s.pop("portrait")
+        st.rerun()
     if plain_button(st, "Back"):
         forget_task()
         st.rerun()
@@ -1118,22 +1322,27 @@ with st.container(key="panel"):
             if planned and st.button(f"My day ({planned})", icon=":material/calendar_today:", width="stretch"):
                 s.stage = "day"
                 st.rerun()
-            todos = len(store.load_todos())
-            chores, mine = st.columns(2) if todos else (st, None)
-            if chores.button("Everyday help", icon=":material/apps:", type="tertiary",
-                             width="stretch"):
+            catch, chores = st.columns(2)
+            if plain_button(catch, "Catch me up", icon=":material/mark_email_unread:"):
+                s.stage = "catch"
+                st.rerun()
+            if plain_button(chores, "Everyday help", icon=":material/apps:"):
                 s.stage = "everyday"
                 st.rerun()
-            if mine and mine.button(f"My list ({todos})", icon=":material/checklist:",
-                                    type="tertiary", width="stretch"):
+            todos = len(store.load_todos())
+            you, mine = st.columns(2) if todos else (st, None)
+            if plain_button(you, "What you know about me", icon=":material/person:"):
+                s.stage = "about"
+                st.rerun()
+            if mine and plain_button(mine, f"My list ({todos})", icon=":material/checklist:"):
                 s.stage, s.kind = "everyday", "todo"
                 st.rerun()
-            if st.button("Change the coach's voice" if "my_voice" in s
-                         else "Hear the coach in your own voice", icon=":material/graphic_eq:",
-                         type="tertiary", width="stretch"):
-                s.word = random.choice(voice.WORDS)
-                s.stage = "voice"
-                st.rerun()
+
+        elif s.stage == "catch":
+            catch_page()
+
+        elif s.stage == "about":
+            about_page()
 
         elif s.stage == "part":
             part_page()

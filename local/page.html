@@ -1,0 +1,116 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Unstuck</title><link rel="icon" href="/icon.png">
+<style>
+@font-face { font-family: Oxanium; src: url(/app/static/Oxanium.ttf); font-weight: 200 800; } @font-face { font-family: "Bruno Ace"; src: url(/app/static/BrunoAce.ttf); } @font-face { font-family: "Material Symbols Rounded"; src: url(/icons.woff2); }
+* { box-sizing: border-box; } html, body { height: 100%; margin: 0; background: #04050a; color: #e6ebee; font: 16px/1.6 Oxanium, sans-serif; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+[data-testid="stVerticalBlock"] { display: flex; flex-direction: column; gap: 1rem; min-width: 0; } [data-testid="stHorizontalBlock"] { display: flex; gap: 1rem; } [data-testid="stHorizontalBlock"].center { align-items: center; } [data-testid="stColumn"] { min-width: 0; }
+button, input, textarea, select { font: inherit; color: inherit; } p { margin: 0; }
+.stButton button, .stPopover > button, .stDownloadButton button, [data-testid="stLinkButton"] a { display: flex; align-items: center; justify-content: center; width: 100%; border: 1px solid transparent; background: none; color: #e6ebee; text-decoration: none; cursor: pointer; }
+:is(.stButton, .stDownloadButton, [data-testid="stLinkButton"], .stPopover) :is(button, a) :is(div, span) { display: flex; align-items: center; } :is(button, a) > div { width: 100%; justify-content: center; } :is(button, a) > div > span { gap: 8px; }
+[data-testid="stIconMaterial"] { font: 20px/1 "Material Symbols Rounded"; } button:focus-visible, a:focus-visible, select:focus-visible { outline: 1px solid #8fa1ae; outline-offset: 2px; border-radius: 10px; }
+[data-testid="stChatInput"] > div { display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px; border-radius: 20px; } [data-testid="stChatInput"] textarea { flex: 1; min-width: 0; max-height: 120px; min-height: 38px; padding: 7px 8px; border: 0; outline: 0; background: none; resize: none; }
+[data-testid="stChatInput"] button { width: 38px; height: 38px; border: 0; border-radius: 50%; background: #1a2130; display: grid; place-items: center; cursor: pointer; } [data-testid="stChatInput"] button.attach { background: none; } ::placeholder { color: #8b97a3; } .picked { font-size: .8rem; color: #a9b6c0; padding: 4px 14px; }
+.stTextArea textarea { width: 100%; min-height: 96px; padding: 12px 14px; border: 1px solid transparent; border-radius: 14px; background: #111520; outline: 0; resize: vertical; display: block; } .stTextArea textarea:focus { border-color: #56657a; }
+.stSelectbox label { font-size: .8rem; color: #a9b6c0; } .stSelectbox select { width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: 14px; background: #111520; } audio { width: 100%; }
+[data-testid="stAlert"] { padding: 12px 16px; border-radius: 14px; background: #2a2413; color: #f2e4b8; font-size: .92rem; } [data-testid="stAlert"].error { background: #331a1e; color: #f3c9cd; } [data-testid="stAlert"].info { background: #12223a; color: #c9dcf2; }
+.stPopover { position: relative; } .stPopover > div { display: none; position: absolute; bottom: calc(100% + 8px); left: 0; width: min(320px, 80vw); max-height: 50vh; overflow: auto; padding: 16px; border-radius: 14px; background: #111520; z-index: 9; } .stPopover.open > div { display: flex; }
+[data-testid="stToastContainer"] { position: fixed; z-index: 9; display: flex; flex-direction: column; width: fit-content; max-width: 90vw; } .toast { padding: 12px 20px; border-radius: 14px; background: #111520; animation: float-in .4s both; }
+.recorder button { width: 100%; min-height: 48px; border: 1px solid #56657a; border-radius: 24px; background: none; cursor: pointer; } .recorder button.on { border-color: #ff9ab8; color: #ffc9d8; }
+#gear { position: fixed; z-index: 5; top: 8px; left: 10px; width: 44px; height: 44px; border: 0; background: none; color: #7d8b96; font: 22px/1 "Material Symbols Rounded"; cursor: pointer; }
+/*STYLE*/
+</style>
+<body><div class="stApp"></div><div data-testid="stToastContainer"></div><button id="gear" aria-label="Keys and settings" title="Keys and settings">settings</button>
+<script type="module">
+// Draws the tree that app.py made. What didn't change stays as it is, so the star keeps moving and
+// a sound doesn't start again.
+const app = document.querySelector(".stApp"), toasts = document.querySelector('[data-testid="stToastContainer"]');
+const make = (tag, look = {}, ...kids) => { const e = Object.assign(document.createElement(tag), look); if (look.test) e.dataset.testid = look.test; e.append(...kids); return e; };
+const icon = name => make("span", { test: "stIconMaterial", textContent: name.replace(/:material\/|:$/g, "") });
+let typing = {}, turn = 0;
+
+function words(piece) {                          // what is inside a button
+  const inside = make("span"); if (piece.icon) inside.append(icon(piece.icon));
+  inside.append(make("div", { test: "stMarkdownContainer" }, make("p", { textContent: piece.label }))); return make("div", {}, inside);
+}
+const tap = (piece, value = true) => send({ key: piece.id, value });
+const DRAW = {
+  box: () => make("div", { test: "stVerticalBlock", className: "stVerticalBlock" }), row: p => make("div", { test: "stHorizontalBlock", className: p.center ? "center" : "" }),
+  column: p => { const e = make("div", { test: "stColumn" }); e.style.flex = `${p.width} 1 0`; const inner = make("div", { test: "stVerticalBlock" }); e.append(inner); e.inner = inner; return e; },
+  fragment: () => make("div", { test: "stVerticalBlock" }),
+  html: p => { const e = make("div", { className: "stHtml", innerHTML: p.html }); if (p.scripts) e.querySelectorAll("script").forEach(old => { const s = make("script", { textContent: `{${old.textContent}}` }); setTimeout(() => old.replaceWith(s)); }); return e; },
+  button: p => { const b = make("button", { type: "button", test: `stBaseButton-${p.look}` }, words(p)); b.onclick = () => { if (window.Phone && b.piece.label.startsWith("Check my phone") && !window.Phone.ask()) return; tap(b.piece); }; const e = make("div", { className: "stButton" }, b); e.button = b; return e; },
+  link: p => make("div", { test: "stLinkButton" }, make("a", { href: p.url, target: "_blank", rel: "noreferrer", test: `stBaseLinkButton-${p.look}` }, words(p))),
+  download: p => { const b = make("button", { type: "button", test: `stBaseButton-${p.look}` }, words(p)); b.onclick = () => {
+      if (window.Phone) return window.Phone.open(p.file, p.mime, p.data);      // the phone opens it in the calendar
+      const a = make("a", { download: p.file, href: `data:${p.mime};base64,${p.data}` }); a.click(); }; return make("div", { className: "stDownloadButton" }, b); },
+  popover: p => { const inner = make("div", { test: "stVerticalBlock" }), b = make("button", { type: "button", test: `stBaseButton-${p.look}` }, words(p)), e = make("div", { className: "stPopover" }, b, inner); b.onclick = () => e.classList.toggle("open"); e.inner = inner; return e; },
+  metric: () => { const v = make("div", { test: "stMetricValue" }), e = make("div", { test: "stMetric" }, v); e.value = v; return e; },
+  caption: p => make("p", { className: "stCaption", textContent: p.text }), alert: p => make("div", { test: "stAlert", className: p.kind, textContent: p.text }),
+  sound: p => make("audio", { controls: true, autoplay: p.autoplay, src: p.src }), frame: p => make("iframe", { srcdoc: p.html, test: "stIFrame", className: "stIFrame" }),
+  select: p => { const list = make("select", {}, ...p.options.map(o => make("option", { value: o, textContent: o }))); list.onchange = () => send({ kind: "select", key: p.id, value: list.value }); const e = make("div", { className: "stSelectbox" }, make("label", {}, p.label), list); e.list = list; return e; },
+  text: p => { const box = make("textarea", { ariaLabel: p.label }), e = make("div", { className: "stTextArea" }, box); const fit = () => { box.style.height = "auto"; box.style.height = `${box.scrollHeight + 2}px`; };
+    box.value = p.value; box.oninput = () => { typing[p.id] = box.value; fit(); }; box.onchange = () => { if (p.id in typing) send({ kind: "text", key: p.id, value: box.value }); }; setTimeout(fit); e.box = box; return e; },
+  chat: p => { const box = make("textarea", { rows: 1, placeholder: p.hint, ariaLabel: p.hint, test: "stChatInputTextArea" }), go = make("button", { type: "button", ariaLabel: "Send message", test: "stChatInputSubmitButton" }, icon("arrow_upward")), row = make("div"), e = make("div", { test: "stChatInput" }, row); let files = [];
+    if (p.files) { const input = make("input", { type: "file", hidden: true, accept: p.files.join() + ",image/*" }), add = make("button", { type: "button", className: "attach", ariaLabel: "Upload a file" }, icon("add")), note = make("p", { className: "picked" }); add.onclick = () => input.click();
+      input.onchange = async () => { const f = input.files[0]; if (!f) return; if (f.size > p.most * 1e6) { note.textContent = `That file is over ${p.most} MB`; } else { files = [{ name: f.name, data: await base64(f) }]; note.textContent = f.name; } e.prepend(note); input.value = ""; }; row.append(add, input); }
+    const send_ = () => { const text = box.value.trim(); if (!text && !files.length) return; box.value = ""; files.length && e.querySelector(".picked")?.remove(); tap(e.piece, { text, files }); files = []; };
+    box.oninput = () => { box.style.height = "auto"; box.style.height = `${Math.min(120, box.scrollHeight)}px`; }; box.onkeydown = event => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); send_(); } }; go.onclick = send_; row.append(box, go); e.box = box; return e; },
+  record: p => { const b = make("button", { type: "button", textContent: "Start recording" }), e = make("div", { className: "recorder", test: "stAudioInput" }, make("div", {}, b)); let rec = null;
+    b.onclick = async () => { if (rec) return rec.stop(); try { const mic = await navigator.mediaDevices.getUserMedia({ audio: true }), parts = []; rec = new MediaRecorder(mic); rec.ondataavailable = x => parts.push(x.data); rec.onstop = async () => { mic.getTracks().forEach(t => t.stop()); rec = null; b.className = ""; b.textContent = "Start recording"; tap(p, { data: await toWav(new Blob(parts), p.rate) }); }; rec.start(); b.className = "on"; b.textContent = "Stop and use it"; } catch { b.textContent = "I can't use the microphone. Allow it and try again"; } }; return e; },
+  component: p => { const host = make("div", { className: "stBidiComponent" }), root = p.apart ? host.attachShadow({ mode: "open" }) : host; root.innerHTML = (p.css ? `<style>${p.css}</style>` : "") + p.html; host.root = root; return host; },
+};
+const same = (a, b) => a && a.t === b.t && a.id === b.id && a.key === b.key && ({ html: a.html === b.html, sound: a.src === b.src, frame: true, alert: a.text === b.text, caption: a.text === b.text, download: a.data === b.data, link: a.url === b.url }[a.t] ?? true);
+
+function show(piece, old) {                      // reuse the old element if it is the same thing
+  let e = old && same(old.piece, piece) ? old : DRAW[piece.t](piece); const before = e.piece; e.piece = piece;
+  if (piece.t === "button") e.button.piece = piece; if (piece.t === "metric") e.value.textContent = piece.value; if (piece.t === "select") e.list.value = piece.value;
+  if (piece.t === "chat" && e.box.placeholder !== piece.hint) e.box.placeholder = piece.hint;
+  if (piece.t === "text" && !(piece.id in typing) && e.box.value !== piece.value) e.box.value = piece.value;
+  if (piece.key) e.classList.add(`st-key-${piece.key}`);
+  if (piece.t === "component" && (!before || JSON.stringify(before.data) !== JSON.stringify(piece.data))) wake(e, piece);
+  if (piece.kids) fill(e.inner ?? e, piece.kids);
+  if (piece.t === "fragment" && !e.clock) e.clock = setInterval(() => { if (!e.isConnected) return clearInterval(e.clock); if (!busy) send({ kind: "fragment", key: piece.id }, true); }, piece.every * 1000);
+  return e;
+}
+function fill(home, pieces) {
+  const old = [...home.children].map(w => w.firstElementChild?.piece ? w.firstElementChild : w), free = new Set(old); let at = 0;
+  for (const piece of pieces) {
+    const match = [...free].find(e => same(e.piece, piece)); if (match) free.delete(match); const e = show(piece, match), plain = ["box", "row", "column", "fragment"].includes(piece.t);
+    const wrap = plain ? e : match?.parentElement?.dataset.testid === "stElementContainer" ? match.parentElement : make("div", { test: "stElementContainer" }, e);
+    if (home.children[at] !== wrap) home.insertBefore(wrap, home.children[at] ?? null); at++;       // only move what is in the wrong place
+  }
+  while (home.children.length > at) home.lastElementChild.remove();
+}
+const made = {};
+async function wake(e, piece) {                  // run a component's own JavaScript
+  made[piece.title] ??= import(URL.createObjectURL(new Blob([piece.js], { type: "text/javascript" })));
+  (await made[piece.title]).default({ parentElement: e.root, data: piece.data, setTriggerValue: (name, value) => tap(piece, { [name]: value }), setStateValue: () => {} });
+}
+let busy = false;
+async function send(event, quiet) {
+  const mine = quiet ? turn : ++turn; if (!quiet) { busy = true; event.texts = typing; typing = {}; }
+  try {
+    const answer = await fetch("/event", { method: "POST", body: JSON.stringify(event ?? {}) }), reader = answer.body.pipeThrough(new TextDecoderStream()).getReader(); let text = "";
+    for (;;) { const { value, done } = await reader.read(); if (done) break; text += value; const lines = text.split("\n"); text = lines.pop(); for (const line of lines) if (mine === turn) take(JSON.parse(line)); }
+  } catch (problem) { console.error(problem); if (mine === turn) take({ thinking: null }); }
+  if (mine === turn) busy = false;
+}
+function take(news) {
+  const panel = document.querySelector(".st-key-panel");
+  if ("thinking" in news) { if (news.thinking !== null && panel && !panel.querySelector('[data-testid="stSpinner"]')) panel.append(make("div", { test: "stSpinner", textContent: news.thinking })); if (news.thinking === null) panel?.querySelector('[data-testid="stSpinner"]')?.remove(); return; }
+  if (news.old) return;
+  if (news.fragment) { const e = [...document.querySelectorAll("*")].find(x => x.piece?.t === "fragment" && x.piece.id === news.fragment); const inner = news.tree.kids[0]; if (e && inner?.t === "fragment") fill(e, inner.kids); else if (e && inner) fill(e, news.tree.kids); return; }
+  if (news.toasts && !("fragment" in news)) { fill(app.firstElementChild ?? app.appendChild(DRAW.box()), news.tree.kids); for (const text of news.toasts) { const t = make("div", { className: "toast", role: "status", textContent: text }); toasts.append(t); setTimeout(() => t.remove(), 4500); } }
+}
+const base64 = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = no; r.readAsDataURL(file); });
+async function toWav(blob, rate) {
+  const wave = (await new OfflineAudioContext(1, 1, rate).decodeAudioData(await blob.arrayBuffer())).getChannelData(0), v = new DataView(new ArrayBuffer(44 + wave.length * 2)), w = (at, t) => [...t].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + wave.length * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, wave.length * 2, true);
+  wave.forEach((x, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true)); return base64(new Blob([v]));
+}
+if (window.Phone) {                              // inside the Android app, the phone does these
+  navigator.share = async what => window.Phone.share(what.text); window.open = address => { window.Phone.go(String(address)); return null; };
+  document.addEventListener("click", event => { const a = event.composedPath().find(e => e.tagName === "A"); if (a && /^(https|tel|mailto):/.test(a.href)) { event.preventDefault(); window.Phone.go(a.href); } }, true);
+}
+document.getElementById("gear").onclick = () => location.href = "/setup";
+send({});
+</script></body></html>

@@ -166,13 +166,46 @@ def load_schedule():
             return []
 
 
+AFTER_SAVING = []  # what else has to happen, such as setting reminders on a phone
+
+
 def save_schedule(schedule):
+    for also in AFTER_SAVING:
+        also(schedule)
     with LOCK:
         file = schedule_file()
         file.parent.mkdir(exist_ok=True)
         new_file = file.with_suffix(".new.json")
         new_file.write_text(json.dumps(schedule, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(new_file, file)
+
+
+def me_file():
+    file = my_file()
+    return file.with_name(f"{file.stem}.me.json")
+
+
+def load_me():
+    """What the app has learned about them, see about_you.py."""
+    with LOCK:
+        try:
+            return {"facts": [], "done": {}, "moved": {}, **json.loads(me_file().read_text(encoding="utf-8"))}
+        except (OSError, ValueError):  # nothing yet, or a damaged file
+            return {"facts": [], "done": {}, "moved": {}}
+
+
+def save_me(me):
+    with LOCK:
+        file = me_file()
+        file.parent.mkdir(exist_ok=True)
+        new_file = file.with_suffix(".new.json")
+        new_file.write_text(json.dumps(me, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(new_file, file)
+
+
+def forget_me():
+    with LOCK:
+        me_file().unlink(missing_ok=True)
 
 
 def count_excuses():

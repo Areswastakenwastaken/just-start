@@ -23,9 +23,10 @@ FIELDS = {"id", "what", "kind", "minutes", "start", "by", "exact", "late", "move
 MOST_A_DAY = 4                 # more only if it would be late otherwise
 
 
-def split_up(problem, reference="", before=""):
+def split_up(problem, reference="", before="", hours=""):
     """Returns (parts, free hours, busy days). Each part is a dict with what, kind, minutes, day, time.
-    Two small questions at the same time are quicker than one big one, and more often right."""
+    Two small questions at the same time are quicker than one big one, and more often right.
+    hours is what they once told us about when they are free. It counts if they don't say it now."""
     if MOCK or budget.used_up():
         return read_parts("Write the outline | make | 15 | Friday\nFill in the first half | make | 45 | Friday\n"
                           "Tell the group it is coming | message | 5 | none"), (DAY_STARTS, DAY_ENDS), []
@@ -36,6 +37,8 @@ def split_up(problem, reference="", before=""):
             thing for thing in everyday.clean_lines(everyday.ask(PROBLEMS, problem, max_words=120))
             if not from_example(thing, problem)][:5]
         appointments, free, busy = read_times(true_times(times.result(), problem))
+        if hours and free == (DAY_STARTS, DAY_ENDS):
+            _, free, _ = read_times(true_times(everyday.ask(TIMES, hours, max_words=40), hours))
         things = [thing for thing in things if not get_close_matches(
             thing.lower(), [other["what"].lower() for other in appointments], cutoff=0.5)]
         if len(things) < 2 and not (appointments and things):
@@ -133,6 +136,7 @@ TIMES = (
     "mornings from 7 to 10 suit me = free | 07:00 | 10:00\n"
     "I can only do it after 8 at night = free | 20:00 | 23:00\n"
     "move it all to the afternoon = free | 12:00 | 17:00\n"
+    "You work until 5 = free | 17:00 | 21:00\n"
     "not tonight = busy | today\n"
     "I'm away on Thursday = busy | Thursday\n"
     "I see Dr Khan on Monday at 4 = at | See Dr Khan | Monday | 16:00\n"
@@ -380,7 +384,7 @@ def move_missed(schedule, today=None):
 
 
 # ---------------------------------------------------------------- doing the first part
-def do_it(part, reference="", so_far="", wish="", language=None):
+def do_it(part, reference="", so_far="", wish="", language=None, facts=""):
     """Make the thing itself: the message, the words for a call, the outline. Returns "" for
     something that only they can do, such as cleaning."""
     what, kind, problem = part["what"], part["kind"], part["about"]
@@ -419,6 +423,8 @@ def do_it(part, reference="", so_far="", wish="", language=None):
     said += (" It is only for this part, so leave out my other problems. Never tell me how to do it or what to "
              "do next, and don't talk about it. Write only the thing.")
     request = f"The part to do: {what}\nWhat I said about it: {problem}"
+    if facts and kind == "make":
+        request += f"\nWhat you know about me. Leave it out unless it changes this part:\n{facts}"
     if so_far:
         request += f"\n\nWhat you made so far:\n{so_far}\n\nWhat I want now: {wish}\nWrite the whole thing again."
     made = everyday.ask(said, request, reference, max_words=170, language=language)
@@ -429,6 +435,7 @@ def do_it(part, reference="", so_far="", wish="", language=None):
                             reference, max_words=170, language=language, think="low")
     made = re.sub(r"(?im)^heading \w+:?\s*\n?", "", made.replace("**", ""))
     made = re.sub(r"(?im)^\W*(note\b|<|here is|here's|you need to|fill in).*$\n?", "", made)
+    made = re.sub(r"^.*=\s*\n", "", made.strip())  # it copies the first line of our example
     made = re.sub(r"\n\s*\n", "\n" if school or kind == "call" or made.count("\n\n") > 4 else "\n\n", made)
     made = re.sub(r"(?im)^\W*gap\W*_*\W*$\n?", "", made)
     return re.sub(r"(?:^\W*_{2,}\W*$\n?){3,}", "___\n___\n", made, flags=re.M).strip()  # two gaps are enough
