@@ -13,7 +13,8 @@ import everyday
 from store import now
 from voice import MOCK
 
-KINDS = {"meeting": "Meeting", "moved": "Changed", "pay": "To pay", "deadline": "Due", "reply": "Wants an answer"}
+KINDS = {"meeting": "Meeting", "moved": "Changed", "pay": "To pay", "deadline": "Due", "reply": "Wants an answer",
+         "news": "Good news"}
 
 # A message that can't wait. What to do comes from everyday.WARNINGS, never from the model
 SERIOUS = {"hurting": "{who} may be in danger", "threat": "{who} sent a threat"}
@@ -29,7 +30,8 @@ def find_important(messages, me=()):
                      and (other["when"] == item["when"] or other["who"] == item["who"]) for other in kept)
         if not double:
             kept.append(item)
-    return sorted(kept, key=lambda item: (item["kind"] not in SERIOUS, item["scam"], item["when"] or datetime.max))
+    return sorted(kept, key=lambda item: (item["kind"] not in SERIOUS, item["scam"], item["kind"] != "news",
+                                          item["when"] or datetime.max))
 
 
 def from_tasks(found):
@@ -56,9 +58,46 @@ def look_at(one, me=()):
                  "when": None, "exact": False, "scam": False, **source(one)}]
     if one.get("whole_chat"):  # its messages were read one by one, so only see if someone waits
         return waits_for_answer(one, text)
+    lucky = danger != "scam" and has_good_news(one, text)
+    with ThreadPoolExecutor(1) as pool:  # both questions at the same time
+        news = pool.submit(good_news, one, text) if lucky else None
+        todo = what_to_do(one, text, danger, lucky)
+    if not lucky:
+        return todo
+    # It says that already, so nobody has to answer or come for it
+    return news.result() + [item for item in todo if item["kind"] in ("pay", "deadline") or item["when"]]
+
+
+def has_good_news(one, text):
+    """Did something good happen to them, such as a job, a home or an exam that they passed?"""
+    if MOCK or budget.used_up():
+        return "hired" in text.lower()
+    return coach.pick("What good luck is in this message?", f"Someone got this message from {one['who']}:\n{text[:4000]}", {
+        "reader": "The person who gets this message was chosen, won or passed something, or got a job, a place to "
+                  "study or a home",
+        "writer": "The person who wrote it, or someone else, had the luck, such as I got the job or we won",
+        "selling": "It wants to sell something: an advert, a loan, a discount, or a prize from a shop",
+        "none": "None: a bill, a task, a meeting, a refusal, or only a chat"}, 0.6) == "reader"
+
+
+def good_news(one, text):
+    """The good news in one short line, such as "You got the job"."""
+    if MOCK or budget.used_up():
+        line = "You got the job"
+    else:
+        line = everyday.ask("This message has good news for me. Tell me in one line of at most eight words, starting with "
+                            "You got the or You passed. Say what I got, and nothing about what I have to do now. Write only "
+                            "that line.", text, max_words=15).splitlines()[0]
+        line = everyday.keep_true([line], text)[0]
+    return [{"id": uuid.uuid4().hex, "what": line.strip(" .!"), "kind": "news", "when": None, "exact": False,
+             "scam": False, **source(one)}] if line else []
+
+
+def what_to_do(one, text, danger, lucky=False):
+    """Meetings, payments and deadlines in one message, or a person who waits for an answer."""
     if MOCK or budget.used_up():
         lines = {"review": "Review with Neha | meeting | Friday | 16:00", "bill": "Pay City Power | pay | 5 January "
-                 "2027 | none", "otp": "x | scam | none | none"}
+                 "2027 | none", "otp": "x | scam | none | none", "offer": "Sign the offer | deadline | 2 January 2027 | none"}
         answer = next((line for word, line in lines.items() if word in text.lower()), "NONE")
     else:
         answer = everyday.ask(
@@ -81,7 +120,9 @@ def look_at(one, me=()):
             "3. The day as it is written: a weekday, a date such as 9 May, today, tomorrow, or none.\n"
             "4. The time, such as 15:00, or none.\n"
             "In a chat, Me is me, and everyone means me too. Leave out adverts, receipts, news, codes, what others have to do and what is "
-            "already settled. Write parts 2 to 4 in English. Write only the lines, or NONE.",
+            "already settled. Write parts 2 to 4 in English. Write only the lines, or NONE."
+            + (" I know the good news in it already, so leave that out. Write what I must do now because of it, such as "
+               "sign, send, pay or come, and by which day. If it asks me for nothing, write NONE." if lucky else ""),
             f"From: {one['who']}", text, max_words=90)
     lines = [[cell.strip() for cell in line.split("|")] for line in everyday.clean_lines(answer)]
     lines = [cells for cells in lines if len(cells) == 4 and cells[0]][:5]

@@ -33,8 +33,8 @@ button, .download { user-select: none; -webkit-user-select: none; -webkit-touch-
 .line.read .more { margin-top: .8em; font-size: .94em; color: #c3cdd5; }
 .line.read b { display: block; font-size: .84em; font-weight: 600; letter-spacing: .03em; color: #e6ebee; }
 .line span { display: inline-block; animation: float-in .7s ease-out both; }
-.note { font-size: .8rem; color: #93a1ac; animation: float-in .7s both; margin-bottom: 10px;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.note { font-size: .8rem; color: #93a1ac; animation: float-in .7s both; margin-bottom: 10px; }
+.note span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .note:empty { display: none; }
 .note a { pointer-events: auto; color: #fff; text-decoration: underline; padding: 14px 4px; }
 /* The old words drift away while the coach is thinking */

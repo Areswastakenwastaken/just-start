@@ -215,7 +215,7 @@ class Handler(BaseHTTPRequestHandler):
         saved = {"MOCK": "1" if body.get("practice") else "0"}
         self.settings.write_text(json.dumps(saved), encoding="utf-8")
         os.environ.update(saved | keys)
-        for module in ("voice", "coach", "everyday", "fixer", "inbox", "about_you", "connect", "eyes", "reader", "subs", "apps"):
+        for module in ("voice", "coach", "everyday", "fixer", "goals", "inbox", "about_you", "connect", "eyes", "reader", "subs", "apps"):
             if module in sys.modules:  # they looked at MOCK when they started
                 sys.modules[module].MOCK = saved["MOCK"] == "1"
         self.send(b"{}")

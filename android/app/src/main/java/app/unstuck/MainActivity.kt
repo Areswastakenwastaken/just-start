@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Base64
@@ -103,8 +104,17 @@ class MainActivity : Activity() {
 
     private fun outside(address: String) {
         val uri = Uri.parse(address)
+        if (uri.scheme == "alarm") return setAlarm(address)
         if (uri.scheme !in listOf("https", "tel", "mailto")) return
         try { startActivity(Intent(if (uri.scheme == "tel") Intent.ACTION_DIAL else Intent.ACTION_VIEW, uri)) } catch (_: ActivityNotFoundException) {}
+    }
+
+    /** Opens the phone's own clock with the alarm filled in, from "alarm:07:45?Get%20up". They still save it themselves. */
+    private fun setAlarm(address: String) {
+        val time = Regex("alarm:(\\d{2}):(\\d{2})\\?(.*)").matchEntire(address)?.groupValues ?: return
+        val alarm = Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, time[1].toInt())
+            .putExtra(AlarmClock.EXTRA_MINUTES, time[2].toInt()).putExtra(AlarmClock.EXTRA_MESSAGE, Uri.decode(time[3]))
+        try { startActivity(alarm) } catch (_: ActivityNotFoundException) {}
     }
 
     private companion object { var lastCrash = 0L }

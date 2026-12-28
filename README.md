@@ -27,7 +27,10 @@ called my landlord."*
 
 It also clears away the small things that pile up:
 
-- **Catch me up** finds what matters in your mail, chats, calendar and task apps, and spots plans that clash.
+- **Catch me up** finds what matters in your mail, chats, calendar and task apps, and spots plans that clash. Good
+  news, such as a job offer, comes first.
+- **My alarm** says when to get up, from when you fall asleep and what waits for you tomorrow.
+- **My goals** keeps what you want to reach, and always has the next small step.
 - **Everyday help** writes a message, explains a confusing letter, sets a reminder, keeps a to-do list or finds a meal.
 - **Subscriptions** finds what you pay for again and again, and warns you before each payment.
 
@@ -139,6 +142,7 @@ stand-in for Streamlit. The star, the supernova and the black hole are drawn wit
 | `coach.py` | What the coach says and how it judges answers |
 | `everyday.py` | Messages, papers, to-do lists, reminders and meals |
 | `inbox.py`, `connect.py`, `apps.py` | "Catch me up": reads mail, calendars, chats and task apps |
+| `alarm.py`, `goals.py` | When to get up, and the next small step for each goal |
 | `subs.py` | Finds payments that come back |
 | `voice.py` | Speech in, speech out, dictation and translation |
 | `reader.py`, `eyes.py` | Reads files, and looks at photos |

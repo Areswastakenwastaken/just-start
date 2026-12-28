@@ -119,7 +119,7 @@ async function toWav(blob, rate) {
 }
 if (window.Phone) {                              // inside the Android app, the phone does these
   navigator.share = async what => window.Phone.share(what.text); window.open = address => { window.Phone.go(String(address)); return null; };
-  document.addEventListener("click", event => { const a = event.composedPath().find(e => e.tagName === "A"); if (a && /^(https|tel|mailto):/.test(a.href)) { event.preventDefault(); window.Phone.go(a.href); } }, true);
+  document.addEventListener("click", event => { const a = event.composedPath().find(e => e.tagName === "A"); if (a && /^(https|tel|mailto|alarm):/.test(a.href)) { event.preventDefault(); window.Phone.go(a.href); } }, true);
 }
 document.getElementById("gear").onclick = () => location.href = "/setup";
 send({});

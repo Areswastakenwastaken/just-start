@@ -11,12 +11,16 @@ import everyday
 from voice import MOCK
 
 MOST = 40  # facts
+# From the examples in learn(). After a short sentence, the model sometimes copies one of them
+COPIED = {"You work until 5": "5", "Your sister is called Tara": "tara", "You don't like phone calls": "call"}
 EMPTY = {"facts": [], "done": {}, "moved": {}}
 
 
 def learn(said):
     """Lasting facts about them in what they just said. Most of the time there are none."""
     if MOCK or budget.used_up():
+        if said.startswith("My goal: "):
+            return [f"Your goal: {said[9:].strip(' .')}"]
         return ["You work until 6 on weekdays"] if "until 6" in said else []
     answer = everyday.ask(
         "Write down lasting facts about me that would help an assistant next month too, one line for each, "
@@ -30,8 +34,10 @@ def learn(said):
         "like or dislike, and what I want to reach. Never a task, a bill, a deadline, a mood, money, trouble with the "
         "law or a guess. Write "
         "only the lines, in English, or NONE.", said, max_words=60)
+    answer = re.sub(r"(?<=[.!]) +(?=You)", "\n", answer)  # sometimes two facts share a line
     lines = [line for line in everyday.clean_lines(answer) if line.lower().startswith(("you ", "your "))
-             and not re.search(r"\b(today|tomorrow)\b|\bon (mon|tues|wednes|thurs|fri|satur|sun)day\b", line.lower())][:4]
+             and not re.search(r"\b(today|tomorrow)\b|\bon (mon|tues|wednes|thurs|fri|satur|sun)day\b|read aloud", line.lower())
+             and COPIED.get(line.strip(" ."), "") in said.lower()][:4]
     answers = lines and coach.pick_each(
         [f'Is this a good thing to remember about them: "{line}"' for line in lines], f"They said: {said[:3000]}", {
             "keep": "Yes: they said it themselves, and it will still be true next month",

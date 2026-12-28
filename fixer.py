@@ -438,6 +438,15 @@ def change(request, schedule):
     return sorted(keep_work(make_schedule(again, free, busy, fixed), loose) + fixed, key=lambda p: p["start"])
 
 
+def start_later(schedule, begin):
+    """They need the sleep, so everything before this time that isn't fixed moves to later."""
+    early = [part for part in schedule if not part["exact"] and part["start"] < begin.isoformat()]
+    others = [part for part in schedule if part not in early]
+    again = [{**part, "day": day_name(part["by"]), "time": "none"} for part in early]
+    new = make_schedule(again, (min(begin.hour, DAY_ENDS - 2), DAY_ENDS), [], others, start=begin)
+    return sorted(keep_work(new, early) + others, key=lambda part: part["start"])
+
+
 def day_name(by):
     day = by and datetime.fromisoformat(by)
     return f"{day.day} {day:%B %Y}" if day else "none"
@@ -446,7 +455,8 @@ def day_name(by):
 def keep_work(new, old):
     """A part that stays keeps its number and what was already made for it."""
     before = {part["what"]: part for part in old}
-    return [{**part, **{key: before[part["what"]][key] for key in ("id", "group", "starter", "moved")}}
+    kept = ("id", "group", "starter", "moved", "goal", "sub", "from_list")
+    return [{**part, **{key: before[part["what"]][key] for key in kept if key in before[part["what"]]}}
             if part["what"] in before else {**part, "group": old[0]["group"] if old else ""} for part in new]
 
 

@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from html import escape
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import quote
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -21,6 +22,7 @@ load_dotenv(OUR_FOLDER / ".env")  # other settings
 load_dotenv()  # must come before the imports below, which read settings
 
 import about_you
+import alarm
 import apps
 import budget
 import coach
@@ -28,6 +30,7 @@ import connect
 import everyday
 import eyes
 import fixer
+import goals
 import inbox
 import phone
 import reader
@@ -115,7 +118,7 @@ def get_answer(hint="Or type, or add a file", photo=None):
     photo is what the big camera button says. It takes files too, so then the box is only for words."""
     picked = phone.photo_button(photo, key=f"photo_{s.get('kind', s.stage)}",
                                 types=phone.TABLES if s.stage == "subs" else phone.TYPES) if photo else None
-    if s.stage in ("everyday", "catch", "about", "subs"):
+    if s.stage in ("everyday", "catch", "about", "subs", "alarm", "goals"):
         words = st.chat_input(hint, key=f"answer_{s.stage}")
         typed = words and SimpleNamespace(text=words, audio=None, files=[])
     else:
@@ -286,17 +289,35 @@ def coach_says(text, own_voice=True, spoken=None):
     s.line, s.line_language, s.audio = text, chosen, audio
 
 
+def in_new_language(texts, before):
+    """Give each text in the language they just picked, as {text: translation}. before is the language that the
+    texts are in now. It always translates what the coach said first: a translation of a translation gets worse
+    each time. Translations are kept, so going back to a language gives exactly the same words."""
+    known = s.setdefault("versions", {})  # each text -> the same text in every language so far
+    for text in texts:
+        known.setdefault(text, {"first": text, before: text})
+    missing = [text for text in texts if chosen not in known[text]]
+    translated = voice.translate_all([known[text]["first"] for text in missing], chosen)
+    for text, translation in zip(missing, translated):
+        known[text][chosen] = translation
+    new = {text: known[text][chosen] for text in texts}
+    known.update({new[text]: known[text] for text in texts})  # the next switch looks for these words
+    return new
+
+
 def switch_language():
     """Repeat the current line in the newly chosen language."""
-    s.line_language = chosen  # set first, so a failure is not retried forever
+    before, s.line_language = s.line_language, chosen  # set first, so a failure is not retried forever
     try:
         parts = [part for part in s.line.splitlines() if part.strip()]
-        line = "\n\n".join(voice.translate_all(parts, chosen))
-        if "step" in s:
-            s.step = line if s.step == s.line else voice.translate(s.step, chosen)
-        coach_says(line, spoken=coach.main_point(line) if s.stage in ("help", "everyday") else None)
+        others = [text for text in [s.get("step"), *s.get("plan", [])] if text and text != s.line]
+        new = in_new_language(parts + others, before)
+        line = "\n\n".join(new[part] for part in parts)
+        if s.get("step"):
+            s.step = line if s.step == s.line else new[s.step]
         if "plan" in s:
-            s.plan = voice.translate_all(s.plan, chosen)
+            s.plan = [line if step == s.line else new[step] for step in s.plan]
+        coach_says(line, spoken=coach.main_point(line) if s.stage in ("help", "everyday") else None)
     except Exception as error:
         print("Translation failed:", error)
         st.warning(f"I couldn't repeat that in {chosen}, but my next reply will be.")
@@ -318,14 +339,15 @@ def show_line(text, note="", always=True, headings=False):
     size = "long" if len(text) > 150 or headings else "short"
     if always or len(text) > 450:
         size += " always"
-    if len(text) > 450:
-        note = f"{note} · Scroll to read it all" if note else "Scroll to read it all"
     if len(text) > 450 or headings:
         size += " scroll read" if headings else " scroll"
     # On a phone, a tap on one of the help numbers calls it
     note = re.sub(r"\b(14416|112|1930)\b", r'<a href="tel:\1">\1</a>', escape(note))
     note = note.replace("cybercrime.gov.in", '<a href="https://cybercrime.gov.in" target="_blank">'
                         "cybercrime.gov.in</a>")
+    note = note and f"<span>{note}</span>"  # at most two lines, see style.css
+    if len(text) > 450:
+        note += "Scroll to read it all"  # on its own line, so a long note can't push it out of sight
     middle.html(f'<p class="note">{note}</p>'
                 f'<div class="line {size}" tabindex="0"><p>{words}</p>{more}</div>')
 
@@ -545,7 +567,11 @@ def own_words(text, under=""):
 
 def say_ready(text):
     """Say one of our own lines."""
-    text = own_words(text)
+    english, text = text, own_words(text)
+    versions = {"first": english, "English": english}  # for in_new_language()
+    if text != english:
+        versions[my_language()] = text
+    s.setdefault("versions", {}).setdefault(text, versions)
     if voice.MOCK or budget.used_up() or "my_voice" in s:
         coach_says(text)
         return
@@ -811,7 +837,8 @@ def fix(problem):
     if coach.is_unwell(problem):  # then nothing starts today
         tomorrow = store.now().replace(hour=fixer.DAY_STARTS, minute=0) + timedelta(days=1)
     me = store.load_me()
-    hours = ". ".join(fact for fact in me["facts"] if re.search(r"\d|morning|evening|night|afternoon", fact))
+    hours = ". ".join(fact for fact in me["facts"] if re.search(r"\d|morning|evening|night|afternoon", fact)
+                      and not fact.startswith(alarm.FACTS))  # when they sleep is not when they are free
     with ThreadPoolExecutor() as pool:
         learned = pool.submit(about_you.learn, problem)  # at the same time, so that nobody waits for it
         parts, free, busy = fixer.split_up(problem, reference, hours=hours)
@@ -862,7 +889,8 @@ def finish_part(part):
     """It is done, so take it off the schedule and make the star older."""
     schedule = [other for other in store.load_schedule() if other["id"] != part["id"]]
     store.save_schedule(schedule)
-    store.save_me(about_you.count(store.load_me(), "done", about_you.part_of_day(store.now())))
+    me = about_you.count(store.load_me(), "done", about_you.part_of_day(store.now()))
+    store.save_me(goals.remember(me, part) if part.get("goal") else me)
     reward = reward_chore(part["what"])
     gone = next((one for one in store.load_subs() if one["id"] == part.get("sub")), None)
     if gone:  # they cancelled a subscription
@@ -1031,6 +1059,11 @@ def day_page():
                 events, [part["minutes"] for part in schedule], [part["id"] for part in schedule]),
                 "my-day.ics", "text/calendar", icon=":material/notifications:", on_click="ignore",
                 width="stretch")
+            wake, reach = st.columns(2)
+            if plain_button(wake, "When to get up", icon=":material/alarm:"):
+                go_to("alarm")
+            if plain_button(reach, "Reach my goals", icon=":material/flag:"):
+                go_to("goals")
     answer = get_answer("Not tonight? Tell me" if schedule else "Or type it here")
     if answer:
         with st.spinner("Working on it..."):
@@ -1056,6 +1089,103 @@ def day_page():
         next_page()
     if back_button():
         go_to("task")
+
+
+def alarm_page():
+    """When to get up tomorrow, from when they fall asleep and what comes first."""
+    schedule, me = store.load_schedule(), store.load_me()
+    bed, ready = alarm.known(me)
+    if bed and "alarm" not in s:
+        s.alarm = alarm.work_out(schedule, bed, ready)
+        with st.spinner("Thinking..."):
+            say_ready(alarm.in_words(s.alarm, everyday.clock))
+    if bed:
+        first = s.alarm["first"]
+        why = f"{first['what']} · {when_words(first)}" if first else ""
+        show_coach(why)
+    else:
+        show_line("When do you usually fall asleep?", note="Then I can say when to get up. It stays on this device")
+    with st.container(key="answer"):
+        if bed:
+            up = s.alarm["up"]
+            st.metric("Alarm", everyday.clock(up), label_visibility="collapsed")
+            title = f"Get up: {first['what']}" if first else "Get up"
+            if connect.has_phone():  # the phone's own clock opens with the time filled in, see MainActivity.kt
+                st.link_button("Set the alarm", f"alarm:{up:%H:%M}?{quote(title)}", icon=":material/alarm:",
+                               width="stretch")
+            else:
+                s.reminders = [(up, "once", title)]
+                show_reminders()
+            if s.alarm["can_move"] and plain_button(st, "Let me sleep longer", icon=":material/bedtime:"):
+                store.save_schedule(fixer.start_later(schedule, s.alarm["well_slept"]))
+                s.reward = "I moved what could wait"
+                s.pop("alarm")
+                st.rerun()
+        else:
+            for place, (label, hour) in zip(st.columns(len(alarm.USUAL)), alarm.USUAL.items()):
+                if plain_button(place, label):
+                    store.save_me(about_you.add(me, [alarm.fact(hour)]))
+                    st.rerun()
+    answer = get_answer("Another time? Such as 11:30" if bed else "Or type it, such as 11:30")
+    if answer:
+        facts = alarm.understand(answer[0])
+        if facts:
+            store.save_me(about_you.add(me, facts))
+            s.pop("alarm", None)
+        else:
+            s.reward = "Tell me a time, such as 11:30"
+        next_page()
+    if back_button():
+        go_to("day" if schedule else "task")
+
+
+def goals_page():
+    """What they want to reach, with the next small step for each goal."""
+    schedule, me = store.load_schedule(), store.load_me()
+    mine = goals.find(me)
+    if any(not me.get("paths", {}).get(goal) for goal in mine):
+        with st.spinner("Thinking..."):
+            me = goals.fill(me, mine)
+            store.save_me(me)
+    steps = [me["paths"][goal][0] for goal in mine if me["paths"][goal]]
+    if steps and not s.get("line"):
+        with st.spinner("Thinking..."):
+            say_ready("Here is your next small step." if len(steps) == 1 else "Here is the next small step for each goal.")
+    if steps:
+        show_coach()
+    else:
+        show_line("What do you want to reach?", note="I'll find the next small step. You can delete it any time")
+    with st.container(key="answer"):
+        if steps:
+            with st.container(key="found"):
+                for step in steps:
+                    name, act = st.columns([5, 2], vertical_alignment="center")
+                    name.html(f'<p class="thing plan-part"><b>{escape(step["what"])}</b>{escape(step["about"])} · '
+                              f'{step["minutes"]} min</p>')
+                    if plain_button(act, "Add it", key=f"add_{step['about']}_{step['what']}"):
+                        hours = about_you.HOURS.get(about_you.best_time(me), (fixer.DAY_STARTS, fixer.DAY_ENDS))
+                        new = fixer.make_schedule([step], hours, [], schedule)[0]
+                        new.update(goal=step["about"], group=new["id"])
+                        store.save_schedule(sorted([*schedule, new], key=lambda part: part["start"]))
+                        store.save_me(goals.take(me, step))
+                        s.reward = f"In your day: {when_words(new)}"
+                        st.rerun()
+            if plain_button(st, "Show me others", icon=":material/refresh:"):
+                store.save_me(goals.later(me))
+                st.rerun()
+    answer = get_answer("Another goal? Tell me" if steps else "Or type it, such as: get a design job")
+    if answer:
+        with st.spinner("Thinking..."):
+            said, s.language = answer
+            learned = [fact for fact in about_you.learn(f"My goal: {said}") if goals.A_GOAL.match(fact)]
+            if learned:
+                store.save_me(about_you.add(me, learned))
+                s.line = None
+            else:
+                s.reward = "Tell me what you want to reach. I keep nothing private, such as health or money"
+        next_page()
+    if back_button():
+        go_to("day" if schedule else "task")
 
 
 def only_here(works):
@@ -1085,6 +1215,7 @@ def show_found(items):
     s.found = inbox.find_clashes(items, s.busy)
     clashes, scams = sum(bool(item["clash"]) for item in items), sum(item["scam"] for item in items)
     serious = next((item["kind"] for item in items if item["kind"] in inbox.SERIOUS), None)
+    news = next((item for item in items if item["kind"] == "news"), None)
     s.note = everyday.SCAM_NOTE if scams else ""
     if serious:
         text, s.note = everyday.WARNINGS[serious]
@@ -1093,6 +1224,8 @@ def show_found(items):
         say_ready("Nothing needs you. You're all caught up.")
     elif scams == len(items):
         say_ready("Careful, that looks like a scam. Don't answer it, pay or share a code.")
+    elif news:  # their own news goes through coach_says(), because say_ready() keeps its lines
+        coach_says(f"{own_words('Good news!')} {news['what']}.")
     elif clashes:
         say_ready("Two things are at the same time. I can ask to move one.")
     else:
@@ -1165,7 +1298,8 @@ def catch_page():
                     name.html(f'<p class="thing plan-part">{title}{escape(item["who"])}{when}{clash}</p>')
                     if item["scam"] or item["kind"] == "threat":
                         continue
-                    label = "Move it" if item["clash"] else "Answer" if item["kind"] in ("reply", "hurting") else "Plan it"
+                    label = "Move it" if item["clash"] else "Answer" if item["kind"] in (
+                        "reply", "hurting", "news") else "Plan it"
                     if plain_button(act, label, key=f"act_{item['id']}"):
                         with st.spinner("Working on it..."):
                             if label == "Plan it":
@@ -1393,6 +1527,8 @@ def side_menu():
     planned, todos = len(store.load_schedule()), len(store.load_todos())
     pages = [("New", "edit_square", "task", None),
              (f"My day ({planned})" if planned else "My day", "calendar_today", "day", None),
+             ("My alarm", "alarm", "alarm", None),
+             ("My goals", "flag", "goals", None),
              (f"My list ({todos})" if todos else "My list", "checklist", "everyday", "todo"),
              ("Catch me up", "mark_email_unread", "catch", None),
              *((everyday.KINDS[kind][0], everyday.KINDS[kind][1], "everyday", kind)
@@ -1528,6 +1664,12 @@ with st.container(key="panel"):
                 s.pending = None
                 st.info("Hi! Tell me one thing you've been putting off, big or small, and I'll "
                         "help you start it.")
+
+        elif s.stage == "alarm":
+            alarm_page()
+
+        elif s.stage == "goals":
+            goals_page()
 
         elif s.stage == "catch":
             catch_page()

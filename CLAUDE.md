@@ -36,7 +36,8 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    skips a step or changes the subject. Trying softens it by one, and being ill or
    very upset resets it to 0. It must never insult or shame. (built)
 8. A menu sets the coach's language at any time: 11 languages, or "Same as me".
-   Switching repeats the current line in the new language. (built)
+   Switching repeats the current line in the new language. It always translates what the coach said first,
+   because a translation of a translation gets worse each time. (built)
 9. The coach is a star that ages as things get done: 5 points for each step, 35 for finishing the whole task. It goes from
    blue to yellow, red giant, supernova and black hole (280 points, about four tasks), and starts again every day. (built)
 10. The answer box takes a file. Before the timer it is reference material, such as an
@@ -92,6 +93,14 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    there, because Sarvam keeps it for 45 days. Gmail receipts and what the user types do go to Sarvam. The app never pays or cancels
    anything itself. A price or day that nobody said must stay empty. (built)
 
+23. "My alarm" says when to get up. Python works it out in `alarm.py` from when they fall asleep, what comes first tomorrow and
+   work that is late: never less than 7 hours of sleep for extra work. When they sleep is a fact about them that stays on the
+   device: never send it to Sarvam. The app doesn't set the alarm itself: the phone's clock opens, and they save it. (built)
+
+24. "My goals" are the facts that start with "You want". Each goal gets a path of small steps once, and the app suggests the next
+   one. It only goes into their day when they ask. Good news in "Catch me up" has its own check in `inbox.py`, because a friend's
+   "I got the job!" is not theirs, and the model mixes that up. (built)
+
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
 ## Files
@@ -113,6 +122,7 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
   and check that if the app can tell. What comes from task apps and calendars is never sent to Sarvam
 - `inbox.py`: finds what matters in them, sees clashes and asks for another time
 - `about_you.py`: what the app learns about the user
+- `alarm.py`: works out when to get up. `goals.py`: the next small step for each goal
 - `subs.py`: finds payments that come back, adds them up and works out the next day
 - `everyday.py`: what the everyday helpers say, and the checks that keep them honest
 - `phone.py`: the camera button, the WhatsApp, Share and Copy buttons, and a copy of the to-do list in
