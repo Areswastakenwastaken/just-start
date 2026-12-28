@@ -332,7 +332,7 @@ def show_line(text, note="", always=True, headings=False):
 
 def show_coach(note=""):
     # In everyday help and on the schedule there is something to read, so the words always show
-    show_line(s.line, note, always=not s.audio or s.stage in ("care", "everyday", "part", "day", "catch"),
+    show_line(s.line, note, always=not s.audio or s.stage in ("care", "everyday", "part", "day", "catch", "subs"),
               headings=bool(s.get("result")) and s.get("kind") in ("explain", "cook"))
     if s.audio:
         replay.audio(s.audio, format="audio/wav", autoplay=True)

@@ -2,70 +2,82 @@
 
 # Unstuck
 
-**A voice coach that gets you to start the task you keep avoiding.**
+**You keep putting it off. Unstuck does the first part for you, so that starting is easy.**
 
-Tell it what you're putting off. It finds out what's stopping you, makes a small plan,<br>
-helps when you get stuck, and turns every finished step into rocket fuel.
+Say what's on your mind, in your own language. It makes a start, plans the rest around your day,<br>
+and a coach stays with you until it's done.
 
-<img src="docs/launch.webp" alt="The rocket lifts off past Mount Everest after a finished step" width="800">
+<img src="docs/star.webp" alt="The coach is a star. It turns from blue to red as you get things done, and ends the day as a black hole" width="760">
 
 *Built with Sarvam AI for the Sarvam Year-End Hackathon, Stop Procrastinating track.*
 
-[What it does](#what-it-does) · [Why it's different](#why-its-different) · [Sarvam products](#built-with-sarvam) · [Run it](#run-it) · [How it works](#how-it-works)
+[What it does](#what-it-does) · [Why it works](#why-it-works-against-procrastination) · [Sarvam products](#built-with-sarvam) · [Get it](#get-it) · [How it works](#how-it-works)
 
 </div>
 
 ## What it does
 
-1. **You say what you're avoiding**, out loud or typed, in any mix of languages.
-2. **It finds out why**, unless you've already said. Too big? Boring? Afraid of doing it badly?
-3. **It makes a plan of 5 to 10 steps** at your level, after two quick questions.
-4. **You do one step**, with a five-minute timer running. Don't feel like typing? Say your draft
-   out loud and get it back as tidy text.
-5. **It checks in.** Finished steps fuel your rocket, skipped ones get smaller, and if you're
-   stuck it helps you fix the problem first.
+Hold the star and talk, or type. For example: *"My lab report is due Friday, my room is a mess and I haven't
+called my landlord."*
 
 | | |
 |---|---|
-| <img src="docs/plan.jpg" alt="A seven-step plan for an essay on honey bees"> **A plan that fits you.** Tell it a step is too basic and it makes the rest harder. | <img src="docs/stuck.jpg" alt="The coach helps with writing a first sentence"> **Help when you're stuck.** No timer and no scolding, just a way forward. |
-| <img src="docs/notes.jpg" alt="Five numbered notes on mistakes in an essay"> **A second pair of eyes.** Upload your work and it points out mistakes. It gives hints and doesn't do the work for you. | <img src="docs/tamil.jpg" alt="The coach asking its question in Tamil"> **Your language.** Switch between 11 languages at any moment, even in the middle of a step. |
+| <img src="docs/start.jpg" alt="A ready-made outline with questions for an essay on bees"> **It makes the first part.** An outline with questions, the message, or the words for a phone call. You never face an empty page. | <img src="docs/day.jpg" alt="Four things planned for today, each with a time"> **It plans the rest.** Each part gets a time that fits your day and is done before the deadline. Miss one, and it moves without scolding. |
+| <img src="docs/coach.jpg" alt="Step 1 of 8 with a five-minute timer around the star"> **It coaches you through it.** Want company? It asks what's stopping you, makes 5 to 10 small steps at your level, and sits with you for five minutes at a time. | <img src="docs/stuck.jpg" alt="The coach helps someone who can't write the first sentence"> **It helps when you're stuck.** No timer and no scolding, just a way forward. Show it your work and it points out mistakes, but it never does your homework. |
 
-## Why it's different
+It also clears away the small things that pile up:
 
+- **Catch me up** finds what matters in your mail, chats, calendar and task apps, and spots plans that clash.
+- **Everyday help** writes a message, explains a confusing letter, sets a reminder, keeps a to-do list or finds a meal.
+- **Subscriptions** finds what you pay for again and again, and warns you before each payment.
+
+<div align="center"><img src="docs/catch.jpg" alt="Two plans in a group chat that are at the same time" width="49%"> <img src="docs/subs.jpg" alt="Three subscriptions with the total for a month and a year" width="49%"></div>
+
+## Why it works against procrastination
+
+- **Starting is the hard part, so it starts for you.** Other apps give you a list. Unstuck gives you the first piece.
 - **It can tell struggling from making excuses.** "I tried but I don't get it" gets patient
   help. "I was watching reels" gets a firmer coach. It must be at least 80% sure before it
   blames you.
 - **It remembers your excuses.** The third time you'll "do it after dinner", it will mention it.
 - **It starts kind and gets stricter**, but it never insults or shames anyone. If you're ill
   or upset, it's gentle straight away.
-- **It's honest.** It won't tell you to put a skill on your CV that you don't have.
-- **It can sound like you.** Read one sentence aloud, and the coach talks to you in your own voice.
-- **You can just show it.** Send a photo of your graph, drawing or tidied desk, and it checks that
-  against the step.
-- **Progress feels like something.** Two steps reach the top of Everest and about two whole
-  tasks reach Mars. The edge of the universe takes more than 20 tasks in one day.
+- **It speaks your language.** 11 languages, mixed with English if you like, and you can switch in the middle of a step.
+  It can even speak in your own voice.
+- **You can see your progress.** The coach is a star. It ages as you get things done, and a really good day ends in a
+  black hole.
+- **It's careful.** It won't tell you to claim a skill that you don't have, it warns you about scams, and if someone may be
+  in danger it stops and shows real helplines. That message is never written by the AI.
 
-<div align="center"><img src="docs/space.jpg" alt="The rocket arriving at Saturn" width="640"></div>
+<div align="center"><img src="docs/tamil.jpg" alt="The plan for the day, with the coach speaking Tamil" width="640"></div>
 
 ## Built with Sarvam
 
 | Product | What it does here | Where |
 |---|---|---|
 | **Saaras v4** | Turns speech into text, including mixed languages | `voice.py` |
-| **Sarvam 105B** | Asks questions, writes the plan, gives help and finds mistakes | `coach.py` |
-| **Prism** | Tells struggles from excuses, spots repeated excuses and judges each check-in | `coach.py` |
+| **Sarvam 105B** | Makes the first part, plans, coaches, gives help and finds mistakes | `fixer.py`, `coach.py`, `everyday.py` |
+| **Prism** | Tells struggles from excuses, spots repeated excuses, judges each check-in, and checks what Sarvam 105B wrote | `coach.py`, `everyday.py` |
 | **Dictate** | Turns a draft said out loud into clean written text | `voice.py` |
 | **Bulbul v3** | Speaks every reply | `voice.py` |
 | **Document AI** | Reads uploaded PDFs | `reader.py` |
-| **Token Factory** (Gemma 4) | Looks at photos of anything else, such as graphs, drawings and rooms | `eyes.py` |
+| **Token Factory** (Gemma 4) | Looks at photos: bills, screenshots, graphs, drawings and rooms | `eyes.py` |
 | **Content Studio** (voice cloning) | Lets the coach speak in the user's own voice, with their consent | `voice.py` |
 | **Mayura** | Repeats the current line when you change language | `voice.py` |
 
-Sarvam 105B is the coach's brain. It runs on Sarvam's **Token Factory** too, and so does Prism.
+The models write and judge. Plain Python does the dates, sums and schedules, because those have to be right every time.
+Sarvam 105B and Prism run on Sarvam's **Token Factory** too.
 
-## Run it
+## Get it
 
-You need Python 3.10 or newer and a key from the [Sarvam dashboard](https://dashboard.sarvam.ai).
+**[Download the Android or Windows app](https://github.com/Areswastakenwastaken/just-start/releases/tag/apps).** The apps can do
+more than the website: they can connect to your mail, calendar and task apps (only for reading), and the Android app gives real
+reminders and can look in your SMS. Windows and Android warn about apps from outside their store, so you have to allow it.
+You need a key from the [Sarvam dashboard](https://dashboard.sarvam.ai), or press "Try it without a key".
+
+### Or run the code
+
+You need Python 3.10 or newer and a Sarvam key.
 
 **Windows (PowerShell)**
 
@@ -101,36 +113,39 @@ until midnight. Change `DAILY_LIMIT` in `.env` to set your own limit.
 
 ```mermaid
 flowchart LR
-    A[Say the task] --> B[What's stopping you?]
-    B --> C[Two questions]
-    C --> D[Plan]
-    D --> E[Timer: one step]
-    E --> F[Check-in]
-    F -->|done| E
-    F -->|skipped: smaller step| E
-    F -->|too basic: harder plan| E
-    F -->|stuck| G[Fix it together]
-    E -->|I'm stuck| G
-    E -->|say it instead| I[Draft by voice]
-    I --> E
-    G -->|fixed: same step| E
-    F -->|plan finished| H[Fuel for the rocket]
+    A[Say what's wrong] --> B[Split it up]
+    B --> C[Make the first part]
+    B --> D[Plan the rest into your day]
+    C --> E[Done, later or change it]
+    D --> E
+    E -->|coach me instead| F[What's stopping you?]
+    F --> G[Plan of small steps]
+    G --> H[Timer: one step]
+    H --> I[Check-in]
+    I -->|done, or a smaller step| H
+    I -->|stuck| J[Fix it together]
+    J --> H
+    E -->|finished| K[The star grows older]
+    I -->|finished| K
 ```
 
-It's a small Python app made with [Streamlit](https://streamlit.io). The rocket trip is drawn
-with code, pixel by pixel: there are no image files or game engine behind it.
+It's a Python app made with [Streamlit](https://streamlit.io). The phone and desktop apps run the same `app.py` with a small
+stand-in for Streamlit. The star, the supernova and the black hole are drawn with code: there are no image files behind them.
 
 | File | What's inside |
 |---|---|
-| `app.py` | The page, the timer and each stage above |
+| `app.py` | The pages, the timer and each stage above |
+| `fixer.py` | Splits a problem up, makes the first part and plans the rest |
 | `coach.py` | What the coach says and how it judges answers |
+| `everyday.py` | Messages, papers, to-do lists, reminders and meals |
+| `inbox.py`, `connect.py`, `apps.py` | "Catch me up": reads mail, calendars, chats and task apps |
+| `subs.py` | Finds payments that come back |
 | `voice.py` | Speech in, speech out, dictation and translation |
-| `reader.py` | Turns uploaded files into text |
-| `eyes.py` | Looks at photos and says what they show |
-| `store.py` | Saved history, excuse counts and fuel |
+| `reader.py`, `eyes.py` | Reads files, and looks at photos |
+| `store.py`, `safe.py`, `about_you.py` | What it remembers, and how that is locked |
 | `budget.py` | The daily spending limit |
-| `rocket.py`, `trip.html` | The places on the trip, and the pixel art that draws it |
-| `style.css` | The look of the page |
+| `rocket.py`, `trip.html`, `style.css` | The star's life, the sky, and the look of the page |
+| `local/`, `android/` | The desktop and Android apps |
 | `jobs.py` | A separate page that drafts a job application from your CV. You check it and send it yourself: `streamlit run jobs.py` |
 
 **Working on it with us?** [TESTING.md](TESTING.md) has the setup and things to try, and
@@ -148,4 +163,6 @@ with code, pixel by pixel: there are no image files or game engine behind it.
 - **Security:** on Windows, your key and everything that is saved are locked with your Windows account.
 - **Your voice:** use only your own. You have to read a sentence aloud that says you agree. The app
   forgets the recording when you close the page, and doesn't save the voice in Sarvam's voice library.
-- **Fuel runs on honesty**, and distances on the trip are rough averages.
+- **Connected apps:** it can only read them. It never sends, pays, changes or deletes anything: you do that. They don't work on
+  the website. We tested most of them with made-up accounts only.
+- **Bank statements** as CSV or Excel are never sent to Sarvam. Photos of them are.

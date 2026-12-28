@@ -215,7 +215,8 @@ a.thing i { position: absolute; right: 4px; top: 50%; transform: translateY(-50%
 .download::after { content: ""; width: 18px; height: 18px; background: currentColor;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 2.5v8.5M5.5 7.8 9 11.3l3.5-3.5M3 14.8h12'/%3E%3C/svg%3E"); }
 .download span { max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; transition: max-width .35s, opacity .25s, margin .35s; }
-.download:is(:hover, :focus-visible) { opacity: 1; color: #fff !important; background: #ffffff0d; }
+.download:is(:hover, :focus-visible) { opacity: 1; color: #fff !important; background: #11151f; }
 .download:is(:hover, :focus-visible) span { max-width: 220px; margin-right: 8px; opacity: 1; }
 .download:focus-visible { outline: 1px solid #8fa1ae; }
 @media (max-width: 760px) { .download { top: 6px; right: 4px; height: 42px; padding: 0 12px; } }
+.stApp:has(.download) .st-key-replay { right: 52px; }  /* the player makes room for it */

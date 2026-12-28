@@ -37,11 +37,8 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    very upset resets it to 0. It must never insult or shame. (built)
 8. A menu sets the coach's language at any time: 11 languages, or "Same as me".
    Switching repeats the current line in the new language. (built)
-9. Points are rocket fuel: 5 for each step done, 35 for finishing the whole task. The
-   rocket flies from Earth to the edge of the universe and resets every day. The first
-   stops are two steps apart: Everest (10 fuel), the ionosphere (20), the Space Station (30)
-   and the Moon (40). Two
-   typical tasks reach Mars; the edge takes 1,600 fuel, over 20 tasks. (built)
+9. The coach is a star that ages as things get done: 5 points for each step, 35 for finishing the whole task. It goes from
+   blue to yellow, red giant, supernova and black hole (280 points, about four tasks), and starts again every day. (built)
 10. The answer box takes a file. Before the timer it is reference material, such as an
    assignment sheet. At the check-in it is the user's work: the coach judges the step by
    the file, mentions the main mistake aloud and lists its notes. It gives hints
@@ -71,20 +68,19 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    It only gets things ready: the person sends, saves or buys. It must never say something about a
    paper that is not in it, so Prism checks every sentence, and Python works out dates and checks
    numbers. Scams, threats and cries for help get fixed warnings from `everyday.py`, never written by
-   the model. Schoolwork goes to the coach. A finished chore earns 5 points. (built, only on the
-   `art-experiments` branch)
+   the model. Schoolwork goes to the coach. A finished chore earns 5 points. (built)
 
 18. The first page fixes problems instead of coaching: the user wants it to do things, not to tell them what
    to do. `fixer.py` splits a problem up, makes the first part and plans the rest. The model must
    see the whole problem at once: cut up first, it planned badly. Python makes the schedule, never the model. Missed things are moved without scolding. Never invent facts in what it
    makes, and never answer schoolwork: set up headings with questions. Steps 2 to 7 above now start with
-   the "Coach me instead" button. (built, only on the `art-experiments` branch)
+   the "Coach me instead" button. (built)
 
 19. "Catch me up" reads mail, calendars, chats and task apps, and finds what matters. It can only read: never add code that
    sends, changes or deletes something in someone's account. None of the connected apps may work
-   online, because every visitor would see the owner's (`only_here` in `app.py`). (built, only on the branch)
+   online, because every visitor would see the owner's (`only_here` in `app.py`). (built)
 20. The app learns lasting facts about the user, and never private ones such as health, religion, politics or
-   income. They can see and delete everything. Don't weaken that check. (built, only on the branch)
+   income. They can see and delete everything. Don't weaken that check. (built)
 
 21. The same `app.py` also runs as an Android app and a desktop app, without Streamlit. `local/streamlit.py`
    stands in for it and knows only the commands that we use, so a new `st.` command must be added there
@@ -94,7 +90,7 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
 22. "Subscriptions" lists the payments that come back, warns two days before each one, and plans cancelling them in time.
    Python finds them in bank statements and SMS on the device: never send those to Sarvam, and never take a PDF
    there, because Sarvam keeps it for 45 days. Gmail receipts and what the user types do go to Sarvam. The app never pays or cancels
-   anything itself. A price or day that nobody said must stay empty. (built, only on the branch)
+   anything itself. A price or day that nobody said must stay empty. (built)
 
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
@@ -132,14 +128,13 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
   `python safe.py history.json`. Always save with `store.write`, never with `write_text`
 - `budget.py`: counts what Sarvam costs each day in `spending.json` in that folder. After `DAILY_LIMIT` rupees (100
   unless set) everyone gets practice mode until midnight. Every new paid call must add its cost here
-- `rocket.py`: the rocket trip: its list of places and the facts it passes
+- `rocket.py`: the stages of the star's life. The name is from an older version
 - `style.css`: makes the sky fill the window. The coach's words float in the middle, with a slim box for typing and
   a few small buttons below. Every page is opened from the sidebar (`side_menu` in `app.py`), which folds into icons,
   or slides away on a small window. A new page or menu item belongs there, not on the first page.
   Keep the page minimal. Colours and font are in `.streamlit/config.toml`
-- `trip.html`: draws and animates the trip as pixel art (JavaScript, shown by `rocket.py`).
-  It reads the fuel and the panel's position from the page, so it never reloads.
-  Adding a place to `rocket.py` also needs a drawing in its `SCENERY` list
+- `trip.html`: draws the star and the sky with WebGL (JavaScript, shown by `rocket.py`). It reads the points and the
+  panel's position from the page, so it never reloads
 
 Each teammate mostly owns one file. Keep changes inside the file being worked on
 and say so if another file has to change.

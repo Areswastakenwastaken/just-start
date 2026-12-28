@@ -47,7 +47,7 @@ On a Mac, follow `README.md` instead.
 
 Do the first one in practice mode. The rest need `MOCK=0`.
 
-1. **Practice run.** Go through a whole task. Does every stage work and does the rocket move?
+1. **Practice run.** Go through a whole task. Does every stage work and does the star change?
 2. **Voice.** Say what you are avoiding, in your usual mix of languages. Did it hear you
    correctly? Does the coach's voice play?
 3. **The plan.** Answer the two follow-up questions honestly, then open "See your plan". Do the
