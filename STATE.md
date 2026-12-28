@@ -63,7 +63,8 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `0f5ae3a` | 27 Dec | **Only on the `art-experiments` branch.** "Catch me up" also shows issues and reviews that wait for you on GitHub, and can plan them. It only reads, and Sarvam doesn't see any of it | `connect.py`, `inbox.py`, `app.py`, `safe.py`, `style.css`, `local/setup.html`, `.env.example`. The checks on GitHub: `android/try_it.py`, `local/try_exe.py`, `apps.yml` |
 | `ddbc5cf` | 27 Dec | **Only on the `art-experiments` branch.** A sidebar that folds away holds every page, the language, "Words" and the settings. The first page has only the star, the question and a slim box, and the other buttons are small and quiet | `app.py`, `style.css`, `trip.html`, `MainActivity.kt`, and the checks on GitHub: `android/try_it.py`, `local/try_exe.py` |
 | `3f03ee7` | 27 Dec | **Only on the `art-experiments` branch.** A Subscriptions page: finds payments that come back in a bank statement (CSV or Excel), SMS, Gmail receipts or from what you say, adds them up, warns before each one, and puts cancelling in your day. Statements and SMS are read on the device. The desktop app no longer freezes for 3 seconds on the first page you open. "Hold to talk" and the day and time above a planned part are gone, and the circle of the star is darker. More apps can be connected, only for reading: Yahoo, iCloud and other mail, any private calendar link (Outlook, iCloud, Moodle, Canvas, Todoist), GitLab, Trello, Notion, Linear and Slack. The settings can also disconnect them. The website has a small download button | `subs.py`, `apps.py` (new), `inbox.py`, `app.py`, `talk.py`, `trip.html`, `safe.py`, `store.py`, `connect.py`, `reader.py`, `phone.py`, `everyday.py`, `style.css`, `local/`, `PhoneData.kt`, `phone_access.py` |
-| next | 28 Dec | **The new version is now on `main` and on the live site**, with everything from the `art-experiments` branch. New README and pictures. The sound player makes room for the download button. To go back to the old live site: `8bb4afa` | `README.md`, `docs/`, `style.css`, `app.py`, `CLAUDE.md`, `TESTING.md` |
+| `6e2ac29` | 28 Dec | **The new version is now on `main` and on the live site**, with everything from the `art-experiments` branch. New README and pictures. The sound player makes room for the download button. To go back to the old live site: `8bb4afa` | `README.md`, `docs/`, `style.css`, `app.py`, `CLAUDE.md`, `TESTING.md` |
+| next | 28 Dec | On weak phones the star rests between pictures, so taps are not late any more, and a slow tap can't select the words on a button | `trip.html`, `style.css`, `android/try_it.py` |
 
 Things to know before going back:
 
@@ -334,6 +335,8 @@ Found while building Subscriptions (27 Dec). Fixed on this branch:
 - **The desktop app froze for 3 seconds on the first page you opened.** The page moved the star, and a browser loads a
   frame again when it moves. Now it takes 0.04 seconds.
 - **Saving could fail** when a virus scanner was looking at the file at that moment. It now tries again.
+- **On a slow phone, a tap on a button could select its words** instead of pressing it (28 Dec). They can't be selected now, and
+  on weak phones the star rests between pictures: a tap waited 135 ms in our test, and now about 35.
 
 Not solved: Pillow 12, which opens photos, has known holes. Pillow 13 fixes them, but needs Python 3.11, and Streamlit
 doesn't allow it yet. So we open only real JPEG and PNG files, and the browser draws most photos again first. And if you

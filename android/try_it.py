@@ -119,6 +119,8 @@ try:
     tap("Catch me up")
     tap("phone's messages", wait=6)
     shot("4_messages")
+    if not on_screen("City Power", tries=2):  # a slow phone can take a tap for a long press, so tap again
+        tap("phone's messages", wait=6, tries=1)
     if not on_screen("City Power"):
         print("On the screen:", [place[0] for place in places()][:40])
         why_closed()

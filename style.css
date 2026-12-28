@@ -1,6 +1,7 @@
 /* The star and the sky fill the window. The coach's panel and language menu float on top. */
 
 [data-testid="stHeader"] { display: none; }
+button, .download { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }  /* a slow tap must not select the words on a button */
 
 [data-testid="stIFrame"] {
   position: fixed; inset: 0; z-index: 0;
