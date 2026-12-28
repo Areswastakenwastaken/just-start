@@ -4,6 +4,7 @@ import re
 import time
 import zipfile
 import zlib
+from datetime import datetime, timedelta
 from html import unescape
 from pathlib import Path
 
@@ -24,8 +25,9 @@ class CannotRead(Exception):
     """The message is shown to the user, so keep it simple."""
 
 
-def read_file(name, data):
-    """File name and bytes in, text out."""
+def read_file(name, data, most=None):
+    """File name and bytes in, text out. most is how many letters, if not the usual number."""
+    most = most or MAX_LETTERS
     if Path(name).suffix.lower().lstrip(".") in TEXT_TYPES:
         # Windows sometimes saves text as UTF-16, which starts with these two bytes
         utf16 = data[:2] in (b"\xff\xfe", b"\xfe\xff")
@@ -35,6 +37,8 @@ def read_file(name, data):
             text = data.decode("utf-16" if utf16 else "utf-8-sig")
         except UnicodeDecodeError:  # older Windows programs, such as Excel, use this one
             text = data.decode("cp1252", errors="replace")
+    elif name.lower().endswith((".xlsx", ".xls")):
+        text = open_excel(name, data)
     elif name.lower().endswith(".docx"):
         text = open_word(name, data)
     elif MOCK:
@@ -47,9 +51,47 @@ def read_file(name, data):
     text = text.strip()
     if not text:
         raise CannotRead(f"I couldn't find any writing in {name}. Try a clearer copy.")
-    if len(text) > MAX_LETTERS:
-        text = text[:MAX_LETTERS] + "\n[The file is longer, but only this part was read]"
+    if len(text) > most:
+        text = text[:most] + "\n[The file is longer, but only this part was read]"
     return text
+
+
+def open_excel(name, data):
+    """The first sheet of an Excel file, with a | between the cells. Nothing is sent anywhere."""
+    if not data.startswith(b"PK"):  # many banks give a text file and only call it .xls
+        text = data.decode("utf-8", errors="replace")
+        if "\0" in text or text.count("\ufffd") > 20:
+            raise CannotRead(f"{name} is an old kind of Excel file. Open it, save it as CSV, and send me that.")
+        return re.sub(r"<[^>]+>", " ", re.sub(r"(?i)</t[dh]>\s*", "|", re.sub(r"(?i)</tr>", "\n", text)))
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as file:
+            names = file.namelist()
+            sheet = min(one for one in names if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", one))
+            if sum(file.getinfo(one).file_size for one in (sheet, "xl/sharedStrings.xml") if one in names) > 50_000_000:
+                raise CannotRead(f"{name} is too big to read.")
+            page = file.read(sheet).decode("utf-8")
+            words = file.read("xl/sharedStrings.xml").decode("utf-8") if "xl/sharedStrings.xml" in names else ""
+    except (zipfile.BadZipFile, KeyError, ValueError):
+        raise CannotRead(f"I couldn't open {name}. It may be damaged or locked.")
+    shared = [unescape("".join(re.findall(r"<t(?: [^>]*)?>([^<]*)</t>", one))) for one in re.findall(r"(?s)<si>(.*?)</si>", words)]
+    rows = []
+    for row in re.findall(r"(?s)<row[^>]*>(.*?)</row>", page):
+        cells = {}
+        for letters, about, inside in re.findall(r'(?s)<c r="([A-Z]+)\d+"([^>]*?)(?:/>|>(.*?)</c>)', row):
+            value = "".join(re.findall(r"<(?:v|t)(?: [^>]*)?>([^<]*)</(?:v|t)>", inside))
+            if 't="s"' in about and value.isdigit() and int(value) < len(shared):
+                value = shared[int(value)]
+            column = sum((ord(letter) - 64) * 26 ** place for place, letter in enumerate(reversed(letters)))
+            cells[column] = unescape(value).replace("|", "/").replace("\n", " ")
+        rows.append("|".join(cells.get(column, "") for column in range(1, max(cells, default=0) + 1)))
+    return with_dates("\n".join(rows))
+
+
+def with_dates(text):
+    """Excel counts days from 1900, so 46382 is 26 December 2026. Only in the first cells, where statements have it."""
+    def day(found):
+        return found[1] + f"{datetime(1899, 12, 30) + timedelta(days=int(found[2])):%Y-%m-%d}"
+    return re.sub(r"(?m)^((?:[^|\n]{0,12}\|){0,2})(4[4-9]\d{3})(?:\.\d+)?(?=\|)", day, text)
 
 
 def open_word(name, data):

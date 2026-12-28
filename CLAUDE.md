@@ -80,16 +80,21 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    makes, and never answer schoolwork: set up headings with questions. Steps 2 to 7 above now start with
    the "Coach me instead" button. (built, only on the `art-experiments` branch)
 
-19. "Catch me up" reads mail, calendar, chats and GitHub, and finds what matters. It can only read: never add code that
-   sends, changes or deletes something in someone's account. Gmail, the calendar and GitHub must never work
+19. "Catch me up" reads mail, calendars, chats and task apps, and finds what matters. It can only read: never add code that
+   sends, changes or deletes something in someone's account. None of the connected apps may work
    online, because every visitor would see the owner's (`only_here` in `app.py`). (built, only on the branch)
 20. The app learns lasting facts about the user, and never private ones such as health, religion, politics or
    income. They can see and delete everything. Don't weaken that check. (built, only on the branch)
 
 21. The same `app.py` also runs as an Android app and a desktop app, without Streamlit. `local/streamlit.py`
    stands in for it and knows only the commands that we use, so a new `st.` command must be added there
-   and in `local/page.html` too. Never put a key in these apps: people type in their own.
+   and in `local/page.html` too. In `fill` there, never move the star: a frame that moves loads again, which froze the app. Never put a key in these apps: people type in their own.
    On Windows it is a real program with its own window, which can be installed and uninstalled.
+
+22. "Subscriptions" lists the payments that come back, warns two days before each one, and plans cancelling them in time.
+   Python finds them in bank statements and SMS on the device: never send those to Sarvam, and never take a PDF
+   there, because Sarvam keeps it for 45 days. Gmail receipts and what the user types do go to Sarvam. The app never pays or cancels
+   anything itself. A price or day that nobody said must stay empty. (built, only on the branch)
 
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
@@ -105,9 +110,14 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
   `pip install pywebview`), `desktop.spec` makes `Unstuck.exe` and `install.ps1` installs it
 - `android/`: the Android app. `.github/workflows/apps.yml` builds it and the Windows program on GitHub
 - `connect.py`: reads Gmail, Google Calendar, shared Google Docs, exported chats and GitHub. What comes from GitHub is
-  never sent to Sarvam, and only fine-grained tokens are accepted, because older ones can change things
+  never sent to Sarvam, and only fine-grained tokens are accepted, because older ones can change things. Any private
+  calendar link works, and what is due in it (Moodle, Canvas, Todoist) counts as a task
+- `apps.py`: the other apps: GitLab, Trello, Notion, Linear, Slack and other mail. A new one needs a line in `TASKS` or `MESSAGES`
+  there, its key in `safe.SECRETS`, and a card in `local/setup.html`. Only take an app whose key can be limited to reading,
+  and check that if the app can tell. What comes from task apps and calendars is never sent to Sarvam
 - `inbox.py`: finds what matters in them, sees clashes and asks for another time
 - `about_you.py`: what the app learns about the user
+- `subs.py`: finds payments that come back, adds them up and works out the next day
 - `everyday.py`: what the everyday helpers say, and the checks that keep them honest
 - `phone.py`: the camera button, the WhatsApp, Share and Copy buttons, and a copy of the to-do list in
   the browser. They are in JavaScript because Streamlit doesn't have them

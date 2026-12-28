@@ -27,7 +27,7 @@ export default function({ parentElement, setTriggerValue }) {
   let recorder = null, wanted = false, downAt = 0, limit = 0;
 
   const say = text => { hint.textContent = text; };
-  const rest = () => { shared.state = ""; shared.level = 0; recorder = null; say("Hold to talk"); };
+  const rest = () => { shared.state = ""; shared.level = 0; recorder = null; say(""); };
 
   async function start() {
     if (recorder || shared.state === "sending") return;
@@ -50,7 +50,6 @@ export default function({ parentElement, setTriggerValue }) {
       try {
         shared.state = "sending"; say("");
         button.send(await toWav(new Blob(pieces)));
-        setTimeout(() => { if (!recorder) say("Hold to talk"); }, 1500);
       } catch { rest(); say("That didn't record. Please try again"); }
     };
     recorder.start(); shared.state = "listening";

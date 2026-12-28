@@ -105,13 +105,17 @@ def asked_for(text):
     """The same, on the first page. There most people name a task that they are avoiding, and that
     is for the coach. This finds only clear requests, such as "remind me to pay the rent"."""
     if MOCK or budget.used_up():
+        if "subscription" in text.lower():
+            return "subs"
         clear = text.lower().startswith(("remind me", "write a", "explain"))
         return which_kind(text) if clear else None
     kind = coach.pick(
         "Is this person asking an assistant to do something for them now, or telling a coach what "
         "they are avoiding?", text[:2000],
         {"task": "Names something they have to do, are avoiding or are stuck on, without asking for "
-                 "it to be done for them", **ASKS})
+                 "it to be done for them", **ASKS,
+         "subs": "Wants a list or an overview of all their subscriptions or regular payments, or wants to know what "
+                 "those cost together. One bill to pay is not this"})
     return None if kind == "task" else kind
 
 

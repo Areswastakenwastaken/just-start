@@ -151,6 +151,7 @@ class Handler(BaseHTTPRequestHandler):
         text = (HERE / name).read_text(encoding="utf-8")
         style = (APP / "style.css").read_text(encoding="utf-8")
         text = text.replace("<script", f'<script nonce="{NUMBER}"').replace("/*STYLE*/", style)
+        text = text.replace("/*HAVE*/[]", json.dumps([one for one in safe.SECRETS if os.environ.get(one)]))  # only the names
         self.send(text.encode(), "text/html; charset=utf-8")
 
     def do_GET(self):
@@ -205,11 +206,16 @@ class Handler(BaseHTTPRequestHandler):
     def save_setup(self, body):
         """The key stays on this device, in the app's own folder, and safe.py locks it."""
         keys = {name: str(body[name]).strip() for name in safe.SECRETS if body.get(name)}
-        safe.save_keys(Handler.data, keys)
+        forget = [name for name in body.get("forget", ()) if name in safe.SECRETS]
+        safe.save_keys(Handler.data, keys, forget)
+        for name in forget:
+            os.environ.pop(name, None)
+        if forget:
+            return self.send(b"{}")
         saved = {"MOCK": "1" if body.get("practice") else "0"}
         self.settings.write_text(json.dumps(saved), encoding="utf-8")
         os.environ.update(saved | keys)
-        for module in ("voice", "coach", "everyday", "fixer", "inbox", "about_you", "connect", "eyes", "reader"):
+        for module in ("voice", "coach", "everyday", "fixer", "inbox", "about_you", "connect", "eyes", "reader", "subs", "apps"):
             if module in sys.modules:  # they looked at MOCK when they started
                 sys.modules[module].MOCK = saved["MOCK"] == "1"
         self.send(b"{}")

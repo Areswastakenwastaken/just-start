@@ -9,9 +9,9 @@ PhoneData = jclass("app.unstuck.PhoneData")
 context = Python.getPlatform().getApplication()
 
 
-def messages(days):
+def messages(days, most):
     """SMS and WhatsApp messages of the last days: who, text, when (thousandths of a second) and where."""
-    return json.loads(PhoneData.messages(context, days))
+    return json.loads(PhoneData.messages(context, days, most))
 
 
 def remind(events):

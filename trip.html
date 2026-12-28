@@ -66,13 +66,13 @@ vec2 follow(vec2 p, float r) {
   else { r = R + out_ / (1. + bulge * 1.8); a += slope * .6 * out_ * out_ / (out_ * out_ + .16); }                  // outside, a flare gets longer or shorter, and leans
   return r * vec2(cos(a), -sin(a));
 }
-// The middle of the star: a dark grey button. It looks flat, with only a hint of a round edge and light from the top left
+// The middle of the star: an almost black button. It looks flat, with only a hint of a round edge and light from the top left
 vec3 button(vec2 p, float r) {
   float round_ = clamp((r - .52) / .48, 0., 1.), lean = round_ * round_ * 1.4;                       // how far the surface leans outwards: not at all on the face
   vec3 out_ = vec3(p / (r + .001) * sin(lean), cos(lean)), lamp = normalize(vec3(-.6, -.7, .5));
   float lit = dot(out_, lamp), shine_ = pow(max(dot(out_, normalize(lamp + vec3(0, 0, 1))), 0.), 20.) * soft(.1, .55, round_);
   float grey = .03 + .14 * max(lit, 0.) + .035 * dot(p, vec2(-.6, -.7)) + .15 * shine_ - .05 * round_ * soft(.35, -.5, lit);
-  grey = .068 + .2 * (grey - .1);                                                                    // almost flat: only a hint of all that
+  grey = .028 + .12 * (grey - .1);                                                                    // almost flat: only a hint of all that
   vec3 paint = vec3(.95, .98, 1.06) * grey;
   return paint + tint * pow(r, 16.) * (.05 + .1 * glow) * shine;                                     // the light behind it just catches the edge
 }

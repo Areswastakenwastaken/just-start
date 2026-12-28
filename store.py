@@ -28,7 +28,7 @@ FINISH_POINTS = 35   # for finishing the whole task
 ask_browser = st.components.v2.component("visitor", js="""
 export default function({ setStateValue }) {
     const saved = {};
-    for (const name of ["history", "list", "plan", "me"])
+    for (const name of ["history", "list", "plan", "me", "subs"])
         try { saved[name] = JSON.parse(localStorage.getItem("unstuck." + name)); } catch {}
     setStateValue("saved", saved);
 }""")
@@ -69,7 +69,8 @@ def looks_right(name, value):
         return isinstance(value, dict) and isinstance(value.get("facts"), list)
     if not isinstance(value, list) or not all(isinstance(one, str if name == "list" else dict) for one in value):
         return False
-    needed = {"history": {"task", "blocker"}, "plan": {"id", "what", "kind", "minutes", "start", "by", "exact"}}
+    needed = {"history": {"task", "blocker"}, "plan": {"id", "what", "kind", "minutes", "start", "by", "exact"},
+              "subs": {"id", "name", "amount", "money", "often", "next", "was", "sure", "changes", "leaving"}}
     return all(needed.get(name, set()) <= set(one) for one in value)
 
 
@@ -107,7 +108,7 @@ def write(name, data):
 
 def lock_old_files():
     """Files from before we locked them. Saving them again is enough."""
-    for name in ("history", "list", "plan", "me"):
+    for name in ("history", "list", "plan", "me", "subs"):
         if file_for(name).exists() and not file_for(name).read_bytes().startswith(safe.MARK) and os.name == "nt":
             write(name, read(name, []))
 
@@ -192,9 +193,20 @@ AFTER_SAVING = []  # what else has to happen, such as setting reminders on a pho
 
 
 def save_schedule(schedule):
+    write("plan", schedule)
     for also in AFTER_SAVING:
         also(schedule)
-    write("plan", schedule)
+
+
+def load_subs():
+    """Their subscriptions, see subs.py."""
+    return read("subs", [])
+
+
+def save_subs(subs):
+    write("subs", subs)
+    for also in AFTER_SAVING:
+        also(load_schedule())
 
 
 def load_me():

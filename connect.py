@@ -6,6 +6,7 @@ may read WhatsApp or SMS, so those come in as an exported chat, a screenshot or 
 import email
 import email.policy
 import imaplib
+import io
 import os
 import re
 import ssl
@@ -14,6 +15,7 @@ from html import unescape
 
 import httpx  # comes with sarvamai
 from dateutil.rrule import rrulestr  # comes with Streamlit
+from dateutil.tz import tzical
 
 from store import INDIA, now
 from voice import MOCK
@@ -28,21 +30,20 @@ DAYS_AHEAD = 14
 
 
 class CannotConnect(Exception):
-    """The message is shown to the user, so keep it simple."""
-
-
-def has_gmail():
-    return MOCK or bool(os.getenv("GMAIL_ADDRESS") and os.getenv("GMAIL_APP_PASSWORD"))
+    """The message is shown to the user, so keep it simple. found is what we could read all the same."""
+    def __init__(self, text, found=()):
+        super().__init__(text)
+        self.found = list(found)
 
 
 def has_phone():
     return phone_access is not None
 
 
-def read_phone():
+def read_phone(days=DAYS_OF_MAIL, most=40):
     """SMS and WhatsApp notifications of the last days, in the Android app. The phone asks first."""
     found = [message(one["who"], one["text"], datetime.fromtimestamp(one["when"] / 1000, INDIA).replace(tzinfo=None),
-                     one["where"]) for one in phone_access.messages(DAYS_OF_MAIL)]
+                     one["where"]) for one in phone_access.messages(days, most)]
     if not found:
         raise CannotConnect("I found no messages. Allow SMS, and switch Unstuck on under notification access. "
                             "WhatsApp messages count from then on.")
@@ -65,32 +66,47 @@ def message(who, text, when, where, subject=""):
 
 
 def read_gmail():
-    """The last few days of the inbox, without adverts. It is opened read-only, and mails stay unread."""
+    """The last few days of the inbox, without adverts."""
     if MOCK:
         return [message("Neha Rao", "Can we move our review to Friday at 4 pm? Neha", now(), "Gmail", "Review"),
                 message("City Power", "Your bill of 1,846 rupees is due on 5 January 2027.", now(), "Gmail", "Bill")]
-    real_google = ssl.create_default_context()  # without this, Python doesn't check who answers
+    return search_gmail(f"newer_than:{DAYS_OF_MAIL}d -category:promotions -category:social", MOST_MAIL, 60_000)
+
+
+def read_receipts():
+    """Mails of the last 13 months about subscriptions, for subs.py. That is long enough for a yearly one."""
+    if MOCK:
+        return [message("Spotify", "Your Premium plan was renewed. You paid 119 rupees.", now(), "Gmail", "Receipt")]
+    return search_gmail("newer_than:400d {subject:(subscription) subject:(renewal) subject:(renewed) subject:(receipt) "
+                        "subject:(invoice) subject:(membership) subject:(autopay) subject:(mandate) subject:(premium)} "
+                        "-category:social", 120, 25_000)
+
+
+def search_gmail(wanted, most, size):
+    return search_mail("Gmail", "imap.gmail.com", os.environ["GMAIL_ADDRESS"], os.environ["GMAIL_APP_PASSWORD"],
+                       ("X-GM-RAW", f'"{wanted}"'), most, size)
+
+
+def search_mail(name, server, address, password, search, most, size):
+    """The newest mails that fit. The inbox is opened read-only, and mails stay unread. size is how much of each to read."""
+    real_server = ssl.create_default_context()  # without this, Python doesn't check who answers
     try:
-        with imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=20, ssl_context=real_google) as box:
-            box.login(os.environ["GMAIL_ADDRESS"], os.environ["GMAIL_APP_PASSWORD"].replace(" ", ""))
+        with imaplib.IMAP4_SSL(server, 993, timeout=20, ssl_context=real_server) as box:
+            box.login(address, password.replace(" ", ""))
             box.select("INBOX", readonly=True)
-            wanted = f'"newer_than:{DAYS_OF_MAIL}d -category:promotions -category:social"'
-            _, found = box.uid("SEARCH", "X-GM-RAW", wanted)
-            mails = []
-            for number in reversed(found[0].split()[-MOST_MAIL:]):
-                _, parts = box.uid("FETCH", number, "(BODY.PEEK[]<0.60000>)")  # PEEK leaves it unread
-                raw = next((part[1] for part in parts if isinstance(part, tuple)), None)
-                if raw:
-                    mails.append(read_mail(raw))
-            return mails
+            _, found = box.uid("SEARCH", *search)
+            numbers, mails = found[0].split()[-most:], []
+            for at in range(0, len(numbers), 20):  # some at a time is much quicker than one by one
+                _, parts = box.uid("FETCH", b",".join(numbers[at:at + 20]), f"(BODY.PEEK[]<0.{size}>)")  # PEEK leaves it unread
+                mails += [read_mail(part[1], name) for part in parts if isinstance(part, tuple)]
+            return mails[::-1]
     except imaplib.IMAP4.error:
-        raise CannotConnect("Gmail didn't accept the address or the app password. Check them in .env, then "
-                            "restart the app.")
+        raise CannotConnect(f"{name} didn't accept the address or the app password. Check them with the gear, then try again.")
     except OSError:
-        raise CannotConnect("I couldn't reach Gmail. Check your internet, then try again.")
+        raise CannotConnect(f"I couldn't reach {name}. Check your internet, then try again.")
 
 
-def read_mail(raw):
+def read_mail(raw, where="Gmail"):
     """One raw mail as who, subject, when and plain text."""
     mail = email.message_from_bytes(raw, policy=email.policy.default)
     body = mail.get_body(("plain", "html"))
@@ -107,11 +123,7 @@ def read_mail(raw):
     except (AttributeError, TypeError, ValueError, OverflowError):
         when = now()
     who = re.sub(r"\s*<.*?>|\"", "", str(mail["from"] or "Someone")).strip() or "Someone"
-    return message(who, " ".join(text.split())[:LETTERS], when, "Gmail", str(mail["subject"] or ""))
-
-
-def has_github():
-    return MOCK or bool(os.getenv("GITHUB_TOKEN"))
+    return message(who, " ".join(text.split())[:LETTERS], when, where, str(mail["subject"] or ""))
 
 
 # What waits for you on GitHub: the search, what it is, and what we call it
@@ -162,36 +174,69 @@ def read_issue(one, kind, name):
 
 
 def read_calendar():
-    """What is in Google Calendar in the next two weeks: a list of (start, end, title)."""
+    """What is in their calendars in the next two weeks: a list of (start, end, title)."""
     if MOCK:
         day = now().replace(hour=16, minute=0, second=0, microsecond=0) + timedelta(days=1)
         return [(day, day + timedelta(hours=1), "Dentist")]
-    link = os.environ["CALENDAR_LINK"].strip()
-    if not link.startswith("https://calendar.google.com/calendar/ical/"):
-        raise CannotConnect("That calendar link isn't right. Copy the \"secret address in iCal format\".")
-    try:
-        answer = httpx.get(link, timeout=20, follow_redirects=True)
-        answer.raise_for_status()
-    except httpx.HTTPError:
-        raise CannotConnect("I couldn't open your calendar. Check the link in .env, then restart the app.")
-    return read_events(answer.text)
+    return sorted(from_calendars(read_events))
 
 
-def read_events(text, today=None):
-    """Read a calendar file. Long lines are folded: the rest starts with a space on the next line."""
-    today = today or now()
-    last, events = today + timedelta(days=DAYS_AHEAD), []
-    for block in re.sub(r"\r?\n[ \t]", "", text).split("BEGIN:VEVENT")[1:]:
+def read_deadlines():
+    """What is due: assignments from Moodle and Canvas, or tasks from Todoist. The same shape as in read_github()."""
+    return sorted(from_calendars(find_deadlines), key=lambda one: one[4])
+
+
+def from_calendars(read):
+    """Open every private calendar link that they gave us. Google, Outlook, iCloud, Moodle, Canvas and Todoist have one."""
+    found, problems = [], []
+    for link in os.environ["CALENDAR_LINK"].split():
+        link = re.sub("^webcal://", "https://", link)
+        name = httpx.URL(link).host if link.startswith("https://") else "calendar"  # never show the link: it is a secret
+        try:
+            if not link.startswith("https://"):
+                raise ValueError  # anyone in between could read it
+            answer = httpx.get(link, timeout=20, follow_redirects=True)
+            answer.raise_for_status()
+            if "BEGIN:VCALENDAR" not in answer.text[:500] or answer.url.scheme != "https":
+                raise ValueError
+            found += read(answer.text)
+        except (httpx.HTTPError, ValueError):
+            problems.append(f"I couldn't open your {name} link. Copy the private iCal address again, and save it with the gear.")
+    if problems:
+        raise CannotConnect(" ".join(problems), found)
+    return found
+
+
+def split_events(text):
+    """Every event in a calendar file, with its lines by name. Long lines are folded: the rest starts with a space on the
+    next line."""
+    text = re.sub(r"\r?\n[ \t]", "", text)
+    zones = read_zones(text)
+    for block in text.split("BEGIN:VEVENT")[1:]:
         lines = [line for line in block.split("END:VEVENT")[0].splitlines() if ":" in line]
         field = {re.split("[;:]", line)[0]: line for line in lines}
         try:
-            start = read_time(field["DTSTART"])
-            end = read_time(field["DTEND"]) if "DTEND" in field else start + timedelta(hours=1)
+            start = read_time(field["DTSTART"], zones)
+            end = read_time(field["DTEND"], zones) if "DTEND" in field else None
         except (KeyError, ValueError):
             continue
-        if "VALUE=DATE:" in field["DTSTART"] or "STATUS:CANCELLED" in block:
-            continue  # a birthday or a holiday fills no time
-        title = field.get("SUMMARY", ":Busy").split(":", 1)[1].replace("\\,", ",").strip()
+        if not re.search(r"(?m)^STATUS:CANCELLED", block):
+            yield field, lines, start, end, zones
+
+
+def words_of(field, name, empty=""):
+    text = field.get(name, f":{empty}").split(":", 1)[1]
+    return re.sub(r"\\(.)", lambda found: " " if found[1] in "nN" else found[1], text).strip()
+
+
+def read_events(text, today=None):
+    """What fills their time: (start, end, title)."""
+    today = today or now()
+    last, events = today + timedelta(days=DAYS_AHEAD), []
+    for field, lines, start, end, zones in split_events(text):
+        end = end or start + timedelta(hours=1)
+        if "VALUE=DATE:" in field["DTSTART"] or end <= start:
+            continue  # a birthday, a holiday or a deadline fills no time
         starts = [start]
         if "RRULE" in field and not re.search("FREQ=(SECOND|MINUTE)LY", field["RRULE"]):  # those never end
             rule = re.sub(r"UNTIL=(\d{8})\w*", r"UNTIL=\1T235959", field["RRULE"].split(":", 1)[1])
@@ -199,20 +244,55 @@ def read_events(text, today=None):
                 starts = rrulestr(rule, dtstart=start).between(today - timedelta(days=1), last)
             except ValueError:
                 pass
-        skipped = {read_time("X:" + when) for line in lines if line.startswith("EXDATE")
+        skipped = {read_time(line.split(":")[0] + ":" + when, zones) for line in lines if line.startswith("EXDATE")
                    for when in line.split(":", 1)[1].split(",") if re.fullmatch(r"\d{8}T\d{6}Z?", when)}
-        events += [(when, when + (end - start), title) for when in starts
+        events += [(when, when + (end - start), words_of(field, "SUMMARY", "Busy")) for when in starts
                    if when not in skipped and when + (end - start) > today and when < last]
     return sorted(events)
 
 
-def read_time(line):
+DUE = re.compile(r"\b(due|deadline|submit|submission|assignment|homework|closes|hand in)\b", re.I)
+
+
+def find_deadlines(text, today=None):
+    """Something that is due has no length, or takes the whole day. Holidays do too, so the words or the app must fit."""
+    today = today or now()
+    todoist, found = "todoist" in text[:1000].lower(), []
+    for field, _, start, end, _ in split_events(text):
+        title, whole_day = words_of(field, "SUMMARY"), "VALUE=DATE:" in field["DTSTART"]
+        no_length = whole_day or not end or end <= start
+        if (no_length and title and (todoist or DUE.search(title) or "assignment" in field.get("UID", ""))
+                and today.date() <= start.date() <= (today + timedelta(days=30)).date()):
+            link = words_of(field, "URL")
+            found.append((" ".join(title.split())[:130], "issue", "Todoist" if todoist else "From your calendar",
+                          link if link.startswith("https://") else "", start))
+    return found
+
+
+def read_zones(text):
+    """The time zones that a calendar file explains, by name. Outlook has its own names for them."""
+    zones = {}
+    for block in re.findall(r"(?s)BEGIN:VTIMEZONE.*?END:VTIMEZONE", text):
+        try:
+            found = tzical(io.StringIO(block.replace("\r", "") + "\n"))
+            zones.update({name: found.get(name) for name in found.keys()})
+        except (ValueError, IndexError, KeyError):
+            pass  # then we take it as Indian time
+    return zones
+
+
+def read_time(line, zones=None):
     """DTSTART;TZID=Asia/Kolkata:20270105T160000 or one that ends in Z, which is London time."""
-    text = line.split(":", 1)[1].strip()
+    name, text = line.split(":", 1) if line.count(":") == 1 else line.rsplit(":", 1)
+    text = text.strip()
     if text.endswith("Z"):
         moment = datetime.strptime(text, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
         return moment.astimezone(INDIA).replace(tzinfo=None)
-    return datetime.strptime(text, "%Y%m%dT%H%M%S" if "T" in text else "%Y%m%d")
+    moment = datetime.strptime(text, "%Y%m%dT%H%M%S" if "T" in text else "%Y%m%d")
+    zone = re.search(r'TZID="?([^;"]+)', name)
+    if zone and (zones or {}).get(zone[1]):
+        moment = moment.replace(tzinfo=zones[zone[1]]).astimezone(INDIA).replace(tzinfo=None)
+    return moment
 
 
 DOC = re.compile(r"https://docs\.google\.com/document/d/([\w-]{20,})\S*")

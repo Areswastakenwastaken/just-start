@@ -74,8 +74,10 @@ function show(piece, old) {                      // reuse the old element if it 
 }
 function fill(home, pieces) {
   const old = [...home.children].map(w => w.firstElementChild?.piece ? w.firstElementChild : w), free = new Set(old); let at = 0;
-  for (const piece of pieces) {
-    const match = [...free].find(e => same(e.piece, piece)); if (match) free.delete(match); const e = show(piece, match), plain = ["box", "row", "column", "fragment"].includes(piece.t);
+  const kept = pieces.map(piece => { const match = [...free].find(e => same(e.piece, piece)); free.delete(match); return match; });
+  for (const e of free) (e.parentElement === home ? e : e.parentElement).remove();                  // first, or the star has to move, and then it loads again
+  for (const [i, piece] of pieces.entries()) {
+    const match = kept[i], e = show(piece, match), plain = ["box", "row", "column", "fragment"].includes(piece.t);
     const wrap = plain ? e : match?.parentElement?.dataset.testid === "stElementContainer" ? match.parentElement : make("div", { test: "stElementContainer" }, e);
     if (home.children[at] !== wrap) home.insertBefore(wrap, home.children[at] ?? null); at++;       // only move what is in the wrong place
   }

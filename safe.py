@@ -10,12 +10,14 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 from dotenv import dotenv_values
 
 MARK = b"UNSTUCK-LOCKED-1\n"  # a locked file starts with this. Without it, it is an older one that was not locked
-SECRETS = ("SARVAM_API_KEY", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "CALENDAR_LINK", "GITHUB_TOKEN")
+SECRETS = ("SARVAM_API_KEY", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "CALENDAR_LINK", "GITHUB_TOKEN", "MAIL_ADDRESS",
+           "MAIL_APP_PASSWORD", "GITLAB_TOKEN", "TRELLO_KEY", "TRELLO_TOKEN", "NOTION_TOKEN", "LINEAR_KEY", "SLACK_TOKEN")
 
 
 class Piece(ctypes.Structure):
@@ -43,7 +45,13 @@ def write(file, text):
     new_file.write_bytes(MARK + ask_windows("CryptProtectData", data) if os.name == "nt" else data)
     if os.name != "nt":
         new_file.chmod(0o600)  # only this account may read it
-    os.replace(new_file, file)
+    for wait in (.02, .05, .1, .3, 0):
+        try:
+            return os.replace(new_file, file)
+        except PermissionError:  # another program, such as a virus scanner, is looking at the file right now
+            if not wait:
+                raise
+            time.sleep(wait)
 
 
 def read(file):
@@ -80,9 +88,10 @@ def saved_keys(file):
         return {}
 
 
-def save_keys(folder, new):
-    """Add or change keys. The others stay."""
-    write(folder / "keys.json", json.dumps({**saved_keys(folder / "keys.json"), **new}))
+def save_keys(folder, new, forget=()):
+    """Add or change keys, and forget some. The others stay."""
+    keys = {**saved_keys(folder / "keys.json"), **new}
+    write(folder / "keys.json", json.dumps({name: value for name, value in keys.items() if name not in forget}))
 
 
 if __name__ == "__main__" and len(sys.argv) > 1:

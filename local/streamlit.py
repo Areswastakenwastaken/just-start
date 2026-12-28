@@ -8,6 +8,8 @@ import hashlib
 import threading
 from types import SimpleNamespace
 
+IN_AN_APP = True  # app.py asks this, because the real Streamlit doesn't have it
+
 now = threading.local()  # what belongs to the run that is going on in this thread
 
 

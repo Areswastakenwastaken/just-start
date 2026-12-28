@@ -24,12 +24,12 @@ object PhoneData {
     const val DAY = 86_400_000L
     fun saved(context: Context) = context.getSharedPreferences("unstuck", Context.MODE_PRIVATE)!!
 
-    @JvmStatic fun messages(context: Context, days: Int): String {
+    @JvmStatic fun messages(context: Context, days: Int, most: Int): String {
         val since = System.currentTimeMillis() - days * DAY
         val all = JSONArray()
         if (context.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED) {
             context.contentResolver.query(Telephony.Sms.Inbox.CONTENT_URI, arrayOf("address", "body", "date"), "date > ?", arrayOf(since.toString()), "date DESC")?.use {
-                while (it.moveToNext() && all.length() < 40) all.put(one(it.getString(0) ?: "Someone", it.getString(1) ?: "", it.getLong(2), "SMS"))
+                while (it.moveToNext() && all.length() < most) all.put(one(it.getString(0) ?: "Someone", it.getString(1) ?: "", it.getLong(2), "SMS"))
             }
         }
         val chats = JSONArray(saved(context).getString("chats", "[]"))

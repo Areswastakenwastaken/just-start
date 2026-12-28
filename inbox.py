@@ -32,11 +32,11 @@ def find_important(messages, me=()):
     return sorted(kept, key=lambda item: (item["kind"] not in SERIOUS, item["scam"], item["when"] or datetime.max))
 
 
-def from_github(found):
-    """What connect.read_github() found, in the same shape as the rest. First what has a last day, then the reviews,
+def from_tasks(found):
+    """What the task apps have (see apps.py), in the same shape as the rest. First what has a last day, then the reviews,
     because someone waits for those."""
     items = [{"id": uuid.uuid4().hex, "what": what, "kind": kind, "who": place, "when": last, "exact": False,
-              "scam": False, "clash": "", "text": "", "where": "GitHub", "link": link}
+              "scam": False, "clash": "", "text": "", "where": "tasks", "link": link}
              for what, kind, place, link, last in found]
     return sorted(items, key=lambda item: (item["when"] or datetime.max, item["kind"] != "review"))
 

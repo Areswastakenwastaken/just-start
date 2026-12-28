@@ -8,6 +8,7 @@ import streamlit as st
 
 # With these, a phone offers its camera, its photos and its files
 TYPES = "image/*,.pdf,.docx,.txt"
+TABLES = "image/*,.csv,.xlsx,.xls,.txt"  # bank statements
 
 PHOTO_JS = """
 const LONGEST = 2000, BIGGEST = 10_000_000;        // pixels, and bytes. Bigger photos only take longer to send
@@ -30,6 +31,7 @@ export default function({ parentElement, data, setTriggerValue }) {
     }
     input.value = "";                              // so that they can pick the same one again
   };
+  if (input.files[0]) input.onchange();            // they picked one before this was ready
 }
 
 async function shrink(file) {
@@ -107,9 +109,9 @@ sender = st.components.v2.component("send", js=SEND_JS, isolate_styles=False, ht
 pocket = st.components.v2.component("pocket", js=POCKET_JS)
 
 
-def photo_button(label, key):
+def photo_button(label, key, types=TYPES):
     """A big button for the camera. Returns the photo or file they just picked, otherwise None."""
-    sent = picker(key=key, data={"label": label, "types": TYPES}, on_photo_change=lambda: None).photo
+    sent = picker(key=key, data={"label": label, "types": types}, on_photo_change=lambda: None).photo
     return sent and SimpleNamespace(name=sent["name"], getvalue=lambda: base64.b64decode(sent["data"]))
 
 

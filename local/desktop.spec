@@ -9,13 +9,13 @@ from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, 
 
 top = Path(SPECPATH).parent
 one_file = os.environ.get("ONE_FILE") == "1"
-ours = ["about_you", "budget", "coach", "connect", "everyday", "eyes", "fixer", "inbox", "phone", "reader", "rocket", "safe", "store", "talk", "voice"]
+ours = ["about_you", "apps", "budget", "coach", "connect", "everyday", "eyes", "fixer", "inbox", "phone", "reader", "rocket", "safe", "store", "subs", "talk", "voice"]
 files = [(str(top / name), ".") for name in ("app.py", "style.css", "trip.html", "icon.png")]
 files += [(str(top / "local" / name), ".") for name in ("page.html", "setup.html", "icons.woff2", "icon.ico")]
 files += [(str(font), "static") for font in (top / "static").glob("*.ttf")]
 a = Analysis([str(top / "local" / "desktop.py")], pathex=[str(top / "local"), str(top)], datas=files,
              hookspath=[str(top / "local" / "hooks")],
-             hiddenimports=[*ours, "streamlit", "sarvamai", "server", "dotenv", "dateutil.rrule", "PIL.Image", "PIL.ImageOps", "random", "concurrent.futures"],
+             hiddenimports=[*ours, "streamlit", "sarvamai", "server", "dotenv", "dateutil.rrule", "dateutil.tz", "PIL.Image", "PIL.ImageOps", "random", "concurrent.futures"],
              excludes=["pandas", "numpy", "pyarrow", "tkinter"])
 # The name that Windows shows in the Task Manager and in the file's properties
 about = VSVersionInfo(ffi=FixedFileInfo(filevers=(1, 0, 0, 0), prodvers=(1, 0, 0, 0)), kids=[

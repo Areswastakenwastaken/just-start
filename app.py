@@ -21,6 +21,7 @@ load_dotenv(OUR_FOLDER / ".env")  # other settings
 load_dotenv()  # must come before the imports below, which read settings
 
 import about_you
+import apps
 import budget
 import coach
 import connect
@@ -32,6 +33,7 @@ import phone
 import reader
 import rocket
 import store
+import subs
 import talk
 import voice
 
@@ -69,7 +71,8 @@ if "visitor" not in s:
     s.visitor = visitor
     if visitor is None:
         store.lock_old_files()
-store.AFTER_SAVING[:] = [connect.set_reminders]
+store.AFTER_SAVING[:] = [lambda schedule: connect.set_reminders(
+    sorted(schedule + subs.warnings(store.load_subs()), key=lambda part: part["start"]))]
 phone.keep_in_browser(s.saved if s.visitor else None)
 
 if FIXER and "looked" not in s:  # once each visit: what was missed gets a new time, without a fuss
@@ -86,6 +89,10 @@ if FIXER and "looked" not in s:  # once each visit: what was missed gets a new t
     if soon and "reward" not in s:
         start = datetime.fromisoformat(soon[0]["start"])
         s.reward = f"Coming up at {everyday.clock(start)}: {soon[0]['what']}"
+    paying = [one for one in subs.roll_on(store.load_subs()) if one["next"] and not one["leaving"]
+              and datetime.fromisoformat(one["next"]) - store.now() < timedelta(days=3)]
+    if paying and "reward" not in s:
+        s.reward = f"{paying[0]['name']} renews on {datetime.fromisoformat(paying[0]['next']):%A}"
 
 # Today's points make the star grow old. The app's name shows on the first page only.
 rocket.draw(store.points_today(), show_title=s.stage == "task")
@@ -106,8 +113,9 @@ chosen = None if s.coach_language == SAME_AS_ME else s.coach_language
 def get_answer(hint="Or type, or add a file", photo=None):
     """Let the user speak, type or add a file. Returns (text, language), or None if waiting.
     photo is what the big camera button says. It takes files too, so then the box is only for words."""
-    picked = phone.photo_button(photo, key=f"photo_{s.get('kind', s.stage)}") if photo else None
-    if s.stage in ("everyday", "catch", "about"):
+    picked = phone.photo_button(photo, key=f"photo_{s.get('kind', s.stage)}",
+                                types=phone.TABLES if s.stage == "subs" else phone.TYPES) if photo else None
+    if s.stage in ("everyday", "catch", "about", "subs"):
         words = st.chat_input(hint, key=f"answer_{s.stage}")
         typed = words and SimpleNamespace(text=words, audio=None, files=[])
     else:
@@ -152,9 +160,12 @@ def read_answer(sent):
         if s.stage in ("blocker", "details"):
             st.info("Got your file. Now answer my question.")
             return None
-        text = (everyday.PHOTO_ONLY if s.stage in ("everyday", "catch")
+        text = (everyday.PHOTO_ONLY if s.stage in ("everyday", "catch", "subs")
                 else "Here is my work." if s.stage in ("check_in", "help")
                 else f"The task in my file, {sent.files[0].name}")
+        return s.stage, text, language
+    if s.stage in ("task", "subs") and subs.payments_in(text):
+        s.stage = "subs"  # a bank statement: it is read on this device, so stop here, before anything goes to Sarvam
         return s.stage, text, language
     if connect.DOC.search(text):  # a link to a Google document, so read what it says
         try:
@@ -206,6 +217,10 @@ def save_file(file):
     """After the plan is made, a file is their work. Before that it is a reference."""
     is_work = s.stage in ("check_in", "help")
     photo, text = None, ""
+    if s.stage == "subs" and file.name.lower().endswith(".pdf"):
+        st.warning("A PDF would go to Sarvam, and they keep it for 45 days. In your bank's app or website, download the "
+                   "statement as CSV or Excel. That doesn't go to Sarvam.")
+        return False
     try:
         if eyes.is_photo(file.name) and not budget.used_up():
             with st.spinner("Looking at your photo..."):
@@ -231,6 +246,8 @@ def see(photo, step):
     """Put a photo into words. Returns "" for a page of writing, because Document AI reads those
     better. If this fails, reading its text may still work."""
     try:
+        if s.stage == "subs":
+            return ""  # only the writing on it matters
         if s.stage == "catch":
             return eyes.read_chat(photo)
         if s.stage != "everyday":
@@ -248,7 +265,7 @@ def read_page(file, photo):
     """Read the writing in a file. If a photo has none, such as a warning light, describe it. A photo never goes to
     reader.scan(), because Sarvam would keep it for 45 days."""
     if not eyes.is_photo(file.name) or budget.used_up():
-        return reader.read_file(file.name, file.getvalue())
+        return reader.read_file(file.name, file.getvalue(), most=1_000_000 if s.stage == "subs" else None)
     if not photo:
         raise reader.CannotRead(f"I couldn't open {file.name}. It may be damaged. Try taking the photo again.")
     text = eyes.copy_writing(photo) or (eyes.describe(photo) if s.stage == "everyday" else "")
@@ -847,7 +864,11 @@ def finish_part(part):
     store.save_schedule(schedule)
     store.save_me(about_you.count(store.load_me(), "done", about_you.part_of_day(store.now())))
     reward = reward_chore(part["what"])
-    if not any(other.get("group") == part.get("group") for other in schedule):
+    gone = next((one for one in store.load_subs() if one["id"] == part.get("sub")), None)
+    if gone:  # they cancelled a subscription
+        store.save_subs([one for one in store.load_subs() if one["id"] != gone["id"]])
+        reward = f"You save {subs.total([gone])} a year" if gone["amount"] else reward
+    elif not any(other.get("group") == part.get("group") for other in schedule):
         reward = give_points(store.FINISH_POINTS, "That problem is solved.")
         store.change_todos(remove=[part.get("from_list")])
     s.reward = reward
@@ -887,7 +908,7 @@ def part_page():
     if not part:
         s.stage = "day"
         st.rerun()
-    show_coach(s.get("note") or when_words(part) + ("" if part["starter"] else f" · {part['what']}"))
+    show_coach(s.get("note") or ("" if part["starter"] else part["what"]))
     with st.container(key="answer"):
         if s.get("helping"):  # the help needs the room, so what we made waits
             if plain_button(st, "Back to it", icon=":material/arrow_back:"):
@@ -1044,7 +1065,12 @@ def only_here(works):
 
 def busy_times():
     """Everything with a set time: the calendar and our own schedule."""
-    busy = connect.read_calendar() if only_here(connect.has_calendar()) else []
+    busy = []
+    if only_here(connect.has_calendar()):
+        try:
+            busy = connect.read_calendar()
+        except connect.CannotConnect as problem:
+            busy, s.catch_warning = problem.found, str(problem)
     return busy + [(start, start + timedelta(minutes=part["minutes"]), part["what"])
                    for part in store.load_schedule() for start in [datetime.fromisoformat(part["start"])]]
 
@@ -1055,10 +1081,7 @@ def catch_up(messages):
 
 def show_found(items):
     """Say what matters. Nothing of it is saved until they plan it."""
-    try:
-        s.busy = busy_times()
-    except connect.CannotConnect as problem:
-        s.busy, s.catch_warning = [], str(problem)
+    s.busy = busy_times()
     s.found = inbox.find_clashes(items, s.busy)
     clashes, scams = sum(bool(item["clash"]) for item in items), sum(item["scam"] for item in items)
     serious = next((item["kind"] for item in items if item["kind"] in inbox.SERIOUS), None)
@@ -1076,9 +1099,18 @@ def show_found(items):
         say_ready("Here is what matters. I can plan it for you.")
 
 
-def check_github():
-    show_found(inbox.from_github(connect.read_github()))
-    s.note = "Straight from GitHub. Sarvam didn't see it"
+def check_messages(from_apps):
+    found, problems = apps.read_all(from_apps)
+    catch_up(sorted(found, key=lambda one: one["when"], reverse=True))
+    s.catch_warning = problems or s.get("catch_warning", "")
+
+
+def check_tasks(from_apps):
+    """What the task apps have for them. It is sorted already, so Sarvam doesn't see it."""
+    found, problems = apps.read_all(from_apps)
+    show_found(inbox.from_tasks(found))
+    s.note = f"Straight from {apps.label(from_apps)}. Sarvam didn't see it"
+    s.catch_warning = problems or s.get("catch_warning", "")
 
 
 def plan_found(items):
@@ -1117,7 +1149,7 @@ def catch_page():
     else:
         show_line("Show me your messages. I'll find what matters.",
                   note="A chat export, a screenshot, or paste an SMS. Sarvam reads it, and we don't save it")
-    if "catch_warning" in s:
+    if s.get("catch_warning"):
         st.warning(s.pop("catch_warning"))
     with st.container(key="answer"):
         if found:
@@ -1153,9 +1185,10 @@ def catch_page():
                 s.pop("found")
                 st.rerun()
         else:
+            mail, tasks = apps.connected(apps.MESSAGES), apps.connected(apps.TASKS)
             ways = [("Check my phone's messages", "sms", connect.has_phone(), lambda: catch_up(connect.read_phone())),
-                    ("Check my Gmail", "mail", only_here(connect.has_gmail()), lambda: catch_up(connect.read_gmail())),
-                    ("Check my GitHub", "commit", only_here(connect.has_github()), check_github)]
+                    (f"Check my {apps.label(mail)}", "mail", only_here(mail), lambda: check_messages(mail)),
+                    (f"Check my {apps.label(tasks)}", "task_alt", only_here(tasks), lambda: check_tasks(tasks))]
             for label, icon, there, check in ways:
                 if there and st.button(label, icon=f":material/{icon}:", width="stretch"):
                     with st.spinner("Looking for what matters..."):
@@ -1171,6 +1204,118 @@ def catch_page():
             said, s.language = answer
             text = s.pop("reference", "") if said == everyday.PHOTO_ONLY else said
             catch_up(connect.read_chat(text))
+        next_page()
+    if back_button():
+        go_to("task")
+
+
+def cancel_plan(sub):
+    """Cancelling is theirs to do, but we put it in their day, in time before the next payment."""
+    day = datetime.fromisoformat(sub["next"]) - timedelta(days=1) if sub["next"] else None
+    day = max(day, store.now()) if day else None
+    schedule = store.load_schedule()
+    part = {"what": f"Cancel {sub['name']}", "about": f"Cancel my {sub['name']} subscription", "minutes": 10, "kind": "do",
+            "day": fixer.day_name(day.isoformat()) if day else "none", "time": "none"}
+    new = fixer.make_schedule([part], (fixer.DAY_STARTS, fixer.DAY_ENDS), [], schedule)
+    new[0].update(group=new[0]["id"], sub=sub["id"])
+    store.save_schedule(sorted(schedule + new, key=lambda one: one["start"]))
+    store.save_subs([{**one, "leaving": True} if one["id"] == sub["id"] else one for one in store.load_subs()])
+    s.reward = f"It's in your day: {when_words(new[0])}"
+
+
+def show_subs(mine):
+    """Each subscription, with what it costs and when. They can plan to cancel it, or take it off the list."""
+    with st.container(key="subs"):
+        for one in mine:
+            name, leave, remove = st.columns([6, 2, 1], vertical_alignment="center")
+            cost = f" · {'about ' if one['changes'] else ''}{subs.price(one['amount'], one['money'])}" if one["amount"] else ""
+            day = datetime.fromisoformat(one["next"]) if one["next"] else None
+            about = [subs.OFTEN[one["often"]][0] if one["sure"] else "seen once, so maybe every month"]
+            about += [f"next {day:%a} {day.day} {day:%b}"] if day else []
+            about += [f"was {subs.price(one['was'], one['money'])}"] if one["was"] else []
+            about += ["to be cancelled"] if one["leaving"] else []
+            name.html(f'<p class="thing plan-part"><b>{escape(one["name"])}{cost}</b>{escape(" · ".join(about))}</p>')
+            if not one["leaving"] and plain_button(leave, "Cancel", key=f"leave_{one['id']}"):
+                cancel_plan(one)
+                st.rerun()
+            if plain_button(remove, "Remove", icon=":material/close:", key=f"remove_{one['id']}"):
+                store.save_subs([other for other in mine if other["id"] != one["id"]])
+                s.line = None
+                st.rerun()
+
+
+def look_in_mail(from_apps):
+    found, s.catch_warning = apps.read_all(from_apps)
+    return subs.from_mails(found)
+
+
+def keep_subs(found):
+    """Add what we found to the list, and say so."""
+    if found:
+        store.save_subs(subs.add(store.load_subs(), found))
+        say_ready("I found these. Take off what isn't right.")
+    else:
+        say_ready("I found no payments that come back.")
+
+
+def subs_page():
+    """Subscriptions and other payments that come back. Statements and SMS are read on this device, see subs.py."""
+    mine = subs.roll_on(store.load_subs())
+    if mine != store.load_subs():
+        store.save_subs(mine)
+    costs = f"{subs.total(mine, 12)} a month, {subs.total(mine)} a year" if subs.total(mine) else ""
+    if s.get("line"):
+        show_coach(costs)
+    elif mine:
+        show_line(f"You pay about {subs.total(mine, 12)} a month." if costs else "Here is what comes back.",
+                  note=f"{subs.total(mine)} a year · only this device keeps it" if costs else "Only this device keeps it")
+    else:
+        show_line("What do you pay for again and again?",
+                  note=("A CSV or Excel statement is read on this device" if store.on_own_computer() else
+                        "Our server reads a CSV or Excel statement and doesn't keep it") + ". Only photos go to Sarvam")
+    if s.get("catch_warning"):
+        st.warning(s.pop("catch_warning"))
+    with st.container(key="answer"):
+        if mine:
+            show_subs(mine)
+            events = subs.for_calendar([one for one in mine if not one["leaving"]])
+            if events:
+                st.download_button("Warn me before each one", everyday.calendar_file(events), "renewals.ics", "text/calendar",
+                                   icon=":material/notifications:", on_click="ignore", width="stretch")
+        mail = apps.connected(apps.RECEIPTS)
+        ways = [("Look in my SMS", "sms", connect.has_phone(),
+                 lambda: subs.find_recurring(subs.payments_in_sms(connect.read_phone(days=200, most=2000)))),
+                (f"Look in my {apps.label(mail)}", "mail", only_here(mail), lambda: look_in_mail(mail))]
+        for label, icon, there, look in ways:
+            if there and plain_button(st, label, icon=f":material/{icon}:"):
+                with st.spinner("Looking for payments that come back..."):
+                    try:
+                        keep_subs(look())
+                    except connect.CannotConnect as problem:
+                        s.catch_warning = str(problem)
+                st.rerun()
+    answer = get_answer("Such as: Netflix 199 on the 5th", "Bank statement")
+    if answer:
+        with st.spinner("Looking for payments that come back..."):
+            said, s.language = answer
+            from_file = said == everyday.PHOTO_ONLY
+            text = s.pop("reference", "") if from_file else said
+            payments = subs.payments_in(text)
+            gone = [] if payments or from_file else subs.which_gone(text, mine)
+            new = [] if payments or gone else subs.from_words(text[:4000])
+            if payments:
+                keep_subs(subs.find_recurring(payments))
+            elif gone:
+                store.save_subs([one for one in mine if one not in gone])
+                s.reward = f"You save {subs.total(gone)} a year" if subs.total(gone) else "It's off your list"
+                say_ready("Good. That's off your list.")
+            elif new:
+                store.save_subs(subs.add(mine, new))
+                say_ready("It's on your list." if all(one["amount"] and one["next"] for one in new)
+                          else "It's on your list. Tell me the price and the day too, and I can warn you.")
+            else:
+                say_ready("I see no payments in that file. Try the statement as CSV." if from_file
+                          else "Which one is it, what does it cost, and on which day?")
         next_page()
     if back_button():
         go_to("task")
@@ -1238,6 +1383,11 @@ def go_to(stage, kind=None):
     st.rerun()
 
 
+# The small arrow in the top right corner. style.css shows its words when the mouse is on it
+DOWNLOAD = ('<a class="download" href="https://github.com/Areswastakenwastaken/just-start/releases/tag/apps" target="_blank" '
+            'rel="noreferrer" aria-label="Download Unstuck for the full effect"><span>Download for the full effect</span></a>')
+
+
 def side_menu():
     """All the pages, in the sidebar. The one that is open looks different."""
     planned, todos = len(store.load_schedule()), len(store.load_todos())
@@ -1247,6 +1397,7 @@ def side_menu():
              ("Catch me up", "mark_email_unread", "catch", None),
              *((everyday.KINDS[kind][0], everyday.KINDS[kind][1], "everyday", kind)
                for kind in ("message", "explain", "remind", "cook")),
+             ("Subscriptions", "autorenew", "subs", None),
              ("What you know about me", "person", "about", None)]
     for label, icon, stage, kind in pages:
         is_open = s.stage == stage and s.get("kind") == kind
@@ -1326,6 +1477,8 @@ elif budget.used_up():
 # The bar for hearing the line again sits in the bottom right corner.
 if s.stage != "care":  # nothing may distract there
     side_menu()
+    if not getattr(st, "IN_AN_APP", False):  # on the website only: they have the app already
+        st.html(DOWNLOAD)
 middle = st.container(key="coach")
 star = st.container(key="star_button")
 replay = st.container(key="replay")
@@ -1345,6 +1498,9 @@ with st.container(key="panel"):
                     coaching = s.get("want_coach") or not FIXER
                     kind = (None if s.get("coach_only") or s.get("from_list") or s.get("want_coach")
                             else everyday.asked_for(s.task))
+                    if kind == "subs":
+                        s.stage, s.pending = "subs", ("subs", s.task, s.language)
+                        st.rerun()
                     if kind and (kind != "todo" or coaching):
                         s.kind = kind
                         help_out(s.task)
@@ -1378,6 +1534,9 @@ with st.container(key="panel"):
 
         elif s.stage == "about":
             about_page()
+
+        elif s.stage == "subs":
+            subs_page()
 
         elif s.stage == "part":
             part_page()
