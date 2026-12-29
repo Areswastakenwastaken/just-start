@@ -447,7 +447,7 @@ function lookAtMenu(page) {
     }
     menuButton.onclick = () => openMenu(!page.body.classList.contains("menu-open"));
     page.getElementById("menu-shade").onclick = () => openMenu(false);
-    page.addEventListener("click", event => { if (!wide() && event.target.closest?.(".st-key-menu button")) openMenu(false); });
+    page.addEventListener("click", event => { if (!wide() && event.target.closest?.(".st-key-menu button") && !event.target.closest(".st-key-more_button")) openMenu(false); });
     page.addEventListener("keydown", event => { if (event.key === "Escape" && !wide()) openMenu(false); });
   }
   for (const one of page.querySelectorAll(".st-key-menu button:not([title])")) one.title = (one.querySelector("p") ?? one).textContent;

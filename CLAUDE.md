@@ -128,6 +128,8 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
 32. Quality comes before credits. What the app makes, and every new message, is written three times at once, and the best one is kept
    (`best_of` in `coach.py`). Thinking longer took 20 to 50 seconds and hardly helped, so don't use it where someone waits. (built)
 
+33. "Write a toast" or "I need a caption" gets the text itself, and no plan (`wants_text` in `everyday.py`, `one_text` in `fixer.py`). (built)
+
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
 ## Files

@@ -328,13 +328,31 @@ def from_example(line, problem):
     return any(name in line.lower() and name not in problem.lower() for name in names)
 
 
+def one_text(wish):
+    """They only want a text from us, such as a toast. The same answer as split_up(), with one part."""
+    what = wish.strip().rstrip(".!")
+    return [{"what": what[:1].upper() + what[1:90], "about": wish, "kind": "make", "minutes": 10, "day": "none",
+             "time": "none"}], (DAY_STARTS, DAY_ENDS), []
+
+
+def we_can_write(parts, thing):
+    """The model often says that only they can write a text. We can, unless it is schoolwork. A speech needs no outline
+    first, because we write all of it."""
+    writes = [part for part in parts if part["kind"] == "do" and re.match(r"(?i)(write|draft|compose)\b", part["what"])]
+    if writes and not everyday.is_schoolwork(thing):
+        for part in writes:
+            part["kind"] = "make"
+    speech = [part for part in parts if part["kind"] == "make" and TO_MANY.search(part["what"])]
+    return [part for part in parts if part not in speech[1:]]
+
+
 def split_one(thing, reference, before):
     for think in ("none", "none", "low"):  # thinking takes 15 seconds, so only if it must
         parts = [part for part in read_parts(everyday.ask(PARTS, thing, reference, before, max_words=220,
                                                           think=think))
                  if before or not from_example(part["what"], thing)]
         if parts:
-            return [{**part, "about": thing} for part in parts]
+            return [{**part, "about": thing} for part in we_can_write(parts, thing)]
     return [{"what": thing[:60], "about": thing, "kind": "do", "minutes": 25, "day": "none", "time": "none"}]
 
 
@@ -678,7 +696,12 @@ SHAPES = {
         "which kind where that helps. Only name the thing, without a word such as pack, take or buy. Think of what people forget too.",
     r"plan|schedule|routine|menu|week": "Write one line for each day or step: which one it is, a colon, and exactly what to do. Make the "
         "first ones easy.",
-    r"": "It has at most eight short lines."}
+    r"poem|\bsong|rhyme|kavita|shayari": "Write three or four verses of four lines each, with an empty line between them, and then stop. "
+        "Every verse has its own picture, and nothing is in it that is on every card.",
+    r"caption|slogan|\btitle|\bname for|tagline": "Write five different ones, one on each line, from short to longer.",
+    r"letter|application|statement|\bbio\b|invitation|article|\bpost\b|story": "Write all of it, 80 to 250 words, in the usual form for such a "
+        "text. Where it needs something that I didn't say, such as a name, a date, a reason or where I worked, write ___.",
+    r"": "It is as long as such a thing usually is, and at most 200 words."}
 
 
 def do_it(part, reference="", so_far="", wish="", language=None, facts=""):

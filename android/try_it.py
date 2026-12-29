@@ -97,6 +97,15 @@ def tap(text, wait=3, tries=20):
     raise SystemExit(f"Could not find: {text}")
 
 
+def open_page(name):
+    """Everything is in the sidebar. A message that comes in may cover its button for a moment, so try again."""
+    for _ in range(3):
+        tap("Menu")
+        if on_screen(name, tries=3):
+            break
+    tap(name)
+
+
 def allow():
     """Clearing the app takes these away again. Installing it with -g gave them."""
     for what in ("RECORD_AUDIO", "READ_SMS", "POST_NOTIFICATIONS"):
@@ -113,8 +122,7 @@ def use_it():
     adb("shell", "input", "text", "my%sgroup%sreport%sis%sdue%son%sFriday")
     tap("Send message", wait=6)
     shot("2_made")
-    tap("Menu")  # everything else is in the sidebar
-    tap("My day")
+    open_page("My day")
     shot("3_day")
     print("alarms:", adb("shell", "dumpsys", "alarm").count("app.unstuck/.Reminder"))
     for press in range(1, 3):  # the first Back may only close the keyboard
@@ -126,9 +134,8 @@ def use_it():
             break
     adb("emu", "sms", "send", "CityPower", "Your bill of 840 rupees is due on 5 January 2027")
     adb("shell", "cmd", "notification", "allow_listener", "app.unstuck/app.unstuck.Listener")
-    time.sleep(3)
-    tap("Menu")
-    tap("Catch me up")
+    time.sleep(12)  # until the SMS no longer covers the top of the screen
+    open_page("Catch me up")
     tap("phone's messages", wait=6)
     shot("4_messages")
     if not on_screen("City Power", tries=2):  # a slow phone can take a tap for a long press, so tap again

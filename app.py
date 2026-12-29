@@ -913,8 +913,9 @@ def offer_to_do_it():
         st.rerun()
 
 
-def fix(problem):
-    """Go about solving it: split it up, make the first part, and put the rest in their days."""
+def fix(problem, just_write=False):
+    """Go about solving it: split it up, make the first part, and put the rest in their days. With just_write, they only
+    want a text from us, so that is the one part."""
     if everyday.is_trick(problem):  # warn them, and never plan what a scammer wants
         warn_of_trick(problem)
         return
@@ -927,7 +928,8 @@ def fix(problem):
                       and not fact.startswith(alarm.FACTS))  # when they sleep is not when they are free
     with ThreadPoolExecutor() as pool:
         learned = pool.submit(about_you.learn, problem)  # at the same time, so that nobody waits for it
-        parts, free, busy = fixer.split_up(problem, reference, hours=hours)
+        parts, free, busy = (fixer.one_text(problem) if just_write or not reference and everyday.wants_text(problem)
+                             else fixer.split_up(problem, reference, hours=hours))
     if learned.result():
         store.save_me(about_you.add(me, learned.result()))
     new = fixer.make_schedule(parts, free, busy, schedule, start=tomorrow)
@@ -953,7 +955,7 @@ def fix(problem):
         say_ready("Here is what to say on the phone." if len(new) == 1
                   else "Here is what to say on the phone. The rest is planned.")
     else:
-        say_ready("I've made a start for you, and planned the rest.")
+        say_ready("Here it is. Change what you like." if len(new) == 1 else "I've made a start for you, and planned the rest.")
     s.note = "Not everything fits before it is due" if late else ""
     s.part, s.stage = first["id"], "part" if first["starter"] and not tomorrow else "day"
 
@@ -1732,7 +1734,8 @@ def side_menu():
                             type="secondary" if is_open else "tertiary"):
                 go_to(stage, kind)
     show(menu, pages)
-    if menu.button("Less" if s.get("more") else "More", icon=f":material/{'expand_less' if s.get('more') else 'more_horiz'}:",
+    # In a group of its own, because trip.html has to know it: this one doesn't close the menu on a phone
+    if menu.container(key="more_button").button("Less" if s.get("more") else "More", icon=f":material/{'expand_less' if s.get('more') else 'more_horiz'}:",
                    key="more_pages", width="stretch", type="tertiary"):
         s.more = not s.get("more")
         st.rerun()
@@ -1852,6 +1855,9 @@ with st.container(key="panel"):
                     coaching = s.get("want_coach") or not FIXER
                     kind = (None if s.get("coach_only") or s.get("from_list") or s.get("want_coach")
                             else everyday.asked_for(s.task))
+                    if kind != "remind" and not coaching and "reference" not in s and everyday.wants_text(s.task):
+                        fix(s.task, just_write=True)  # "write a toast" needs no plan
+                        next_page()
                     if kind == "subs":
                         s.stage, s.pending = "subs", ("subs", s.task, s.language)
                         st.rerun()

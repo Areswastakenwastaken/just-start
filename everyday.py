@@ -152,6 +152,9 @@ ORDER = re.compile(r"(?i)^\W*(hey |please |can you |could you |will you )*(open|
 REMINDER = re.compile(r"(?i)remind|alarm|wake me|forget|notify|yaad|याद|भूल|நினைவ|மறக்க|মনে করি|గుర్తు|ನೆನಪ|ഓർമ|યાદ|ਯਾਦ|ମନେ ପକା|आठवण")
 
 
+A_LIST = re.compile(r"(?i)\b(list|to-?dos?|add|put|soochi|suchi)\b")
+
+
 def which_page(text):
     """What they ask the app itself to do or to open, such as "check my email". Without this it became a task: "Check your
     email, today at 5". Returns None for everything else, also for tasks about mail."""
@@ -175,7 +178,8 @@ def which_page(text):
                 "about mail, a call or waking up early, a problem, a plan, small talk, or a wish for a message, an explanation, a reminder, an "
                 "alarm at a certain time, their subscriptions or a meal"}, sure={"catch": 0.7, "alarm": 0.7, "goals": 0.6, "day": 0.5,
                                                                                "list": 0.6, "cant": 0.5, "else": 0})
-    wrong = page == "cant" and not ORDER.search(text) or page == "catch" and CHORE.search(text)
+    wrong = page == "cant" and not ORDER.search(text) or page == "catch" and CHORE.search(text) or (
+        page == "list" and text.isascii() and not A_LIST.search(text))  # "clean my room and pay rent" is a plan to make
     return None if page == "else" or wrong else page
 
 
@@ -208,6 +212,23 @@ def belongs_elsewhere(page, said):
         "other": "No: it is clearly a wish for something else, such as writing a message, explaining a topic, a reminder, a "
                  "meal, an alarm, checking mail or planning a task, that this page is not for"},
         sure={"other": 0.8, "here": 0}) == "other"
+
+
+def wants_text(text):
+    """True for "write a toast for the wedding" or "I need a caption": they want the thing itself, and not a plan with
+    steps. A message to send has its own helper, and schoolwork is for the coach."""
+    if len(text) > 1500:
+        return False
+    if MOCK or budget.used_up():
+        return text.lower().startswith("write a poem")
+    return coach.pick("What does this person want from an assistant?", text, {
+        "text": "A text or list that the assistant can write for them now: a speech, toast, poem, caption, song, story, cover "
+                "letter, application, bio, invitation, advert, post, packing list, recipe card or ideas. They ask for it "
+                "with a word such as write, make, give me or I need, and they name the text or list",
+        "message": "A message, mail or reply that goes to one person or company, or a reminder or an explanation",
+        "school": "An essay, report, assignment, exercise or presentation for school or college",
+        "problem": "Anything else: a wish for their life such as money, a job or being fit, something to do, a deadline, a problem, or a thing that they have to do or prepare "
+                   "themselves, also if writing is a part of it"}, sure=0.7) == "text"
 
 
 def asked_for(text):
