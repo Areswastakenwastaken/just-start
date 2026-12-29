@@ -257,6 +257,8 @@ body.thinking::after { content: "Thinking"; position: fixed; z-index: 3; left: 0
   text-align: center; font: 16px Oxanium, sans-serif; letter-spacing: .14em; pointer-events: none; color: transparent;
   background: linear-gradient(90deg, #a3adca calc(50% - 60px), #fff 50%, #a3adca calc(50% + 60px)) 0 0 / 300px 100% repeat-x; -webkit-background-clip: text; background-clip: text;
   animation: appear .5s .4s both, shimmer 1.8s linear infinite; }
+/* A long wait has a sentence of its own in that place */
+body.thinking:has(.st-key-long_wait [data-testid="stSpinner"], [data-testid="stSpinner"].long)::after { display: none; }
 @keyframes appear { from { opacity: 0; } }
 @keyframes shimmer { to { background-position: 300px 0; } }
 @media (prefers-reduced-motion: reduce) { body.thinking::after { animation: none; color: #c9cfe4; } }

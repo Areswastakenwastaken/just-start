@@ -75,7 +75,8 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `3563153` | 29 Dec | A walk through the Windows app: the settings have a Back button instead of a switch to practice mode, a normal Gmail password is stopped before it is saved, and Catch me up shows where to connect mail. "At 6 pm" is a reminder for today, and not for every day. The lines on the pages follow the coach's language. The Android trial on GitHub starts over if a part of Google stopped | `local/setup.html`, `app.py`, `everyday.py`, `style.css`, `android/try_it.py` |
 | `7376ceb` | 29 Dec | Four pages in the sidebar, and the rest under More. Every page does what they ask, also if it belongs to another page. Any yes sets a reminder, in any language: it is in My day, comes back if it repeats, and the Windows app shows a notification while it is open. Everything that it makes is written three times at once, and the best one is kept. It writes whole speeches. No daily limit any more, unless `DAILY_LIMIT` is set |
 | `05c197e` | 29 Dec | "Write a toast", "I need a caption" or "make a packing list" gets the thing itself straight away, instead of a plan for writing it. On a phone or in a small window, More no longer closes the sidebar. Two chores in one sentence no longer open an empty list |
-| next | 29 Dec | While it thinks, the word "Thinking" shimmers under the star, and the light around the star is clearer. "Hold to talk" comes and goes between the star and the words, until they have talked once |
+| `980319c` | 29 Dec | While it thinks, the word "Thinking" shimmers under the star, and the light around the star is clearer. "Hold to talk" comes and goes between the star and the words, until they have talked once |
+| next | 29 Dec | When an answer takes long, "Thinking" no longer covers the sentence that says so |
 
 Things to know before going back:
 
