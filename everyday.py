@@ -808,10 +808,46 @@ def find_reminders(request, file="", before="", language=None):
         request, file, before, max_words=200,
         language=language and f"{language} for part 1, and English for parts 2 to 5")
     old_days = [line.split("|")[1].strip() for line in before.splitlines()]
+    if not file and not before:
+        answer = "\n".join(hour_is_no_day(line, request) for line in answer.splitlines())
     found = read_reminders(answer, today, "1 day" if request == PHOTO_ONLY else "0", old_days)
     if language and len(found) > 1:
         found = drop_doubles(found, request)
+    several = len(re.findall(r"(?i)\b(mon|tues|wednes|thurs|fri|satur|sun)day\b", request)) > 1
+    if request.isascii() and not file and not before and not several and not AGAIN.search(request):
+        found = [(when, "once", what) for when, _, what in found]  # it likes to make "at 6 pm" a reminder for every day
     return found[:1] if request == PHOTO_ONLY else found
+
+
+def hour_is_no_day(line, request):
+    """From "at 11 pm" it sometimes makes the 11th at 11 pm. They said that number only once, so it is the hour. In other
+    languages it also likes to write the hour in the place of the day."""
+    parts = [part.strip() for part in line.split("|")]
+    if len(parts) == 6 and not re.search(r"\d", parts[1]):  # the thing in two languages
+        del parts[1]
+    if len(parts) == 5:
+        said = re.fullmatch(r"\d{1,2}", parts[1]) and re.search(rf"(?i)\b0?{parts[1]} ?([ap])\.?m\b", request)
+        if said and parts[2].lower() == "none":  # only "11", and they said 11 pm
+            parts[1] += f" {said[1]}m"
+        for place in (1, 2):  # "9 pm" and "09:00 pm" become 21:00
+            clock_ = re.fullmatch(r"(?i)(\d{1,2})(?::(\d\d))? ?([ap])\.?m\.?", parts[place])
+            if clock_:
+                parts[place] = f"{int(clock_[1]) % 12 + (12 if clock_[3].lower() == 'p' else 0):02d}:{clock_[2] or '00'}"
+        if re.fullmatch(r"\d{1,2}:\d\d", parts[1]):
+            parts[1:3] = ["none", parts[1] if parts[2].lower() == "none" else parts[2]]
+    if len(parts) == 5 and re.fullmatch(r"\d{1,2}:\d\d", parts[2]):
+        day, hour = int(parts[1]) if re.fullmatch(r"\d{1,2}", parts[1]) else 0, int(parts[2].split(":")[0])
+        if day and day % 12 == hour % 12 and [int(number) for number in re.findall(r"\d+", request)].count(day) == 1:
+            parts[1] = "none"
+        # In another language it sometimes forgets the "pm"
+        if re.search(rf"(?i)\b0?{hour}(:\d\d)? ?p\.?m\b", request) and 0 < hour < 12:
+            parts[2] = f"{hour + 12}:{parts[2].split(':')[1]}"
+    return " | ".join(parts)
+
+
+# Words for something that comes back
+AGAIN = re.compile(r"(?i)\b(every|each|daily|weekly|monthly|yearly|annual\w*|birthday|anniversary|always|\w+days|mornings|evenings|nights|weekends|"
+                   r"roz|rozana|har|hafte|mahine|janamdin)\b")
 
 
 def drop_doubles(found, request):
@@ -846,7 +882,9 @@ def read_reminders(answer, today, early="0", old_days=()):
             print("One line was not a reminder")
             continue
         what, day, time, _, before = parts
-        day = english_day(day)
+        if re.fullmatch(r"\d{1,2}:\d\d", day) and time.lower() == "none":  # it put the time in the place of the day
+            day, time = "none", day
+        day = "none" if day in ("", "0") else english_day(day)
         if what.lower().startswith("remind me"):  # that is how to do it, not a thing to remember
             continue
         if " = " in what:  # it made this up from the examples above
@@ -935,6 +973,15 @@ def as_lines(reminders):
     """The reminders in the model's own format, for when they want something changed."""
     return "\n".join(f"{what} | {when.day} {when:%B %Y} | {when:%H:%M} | {repeat} | 0"
                      for when, repeat, what in reminders)
+
+
+def reminder_in(name, when, repeat, what):
+    """The same sentence in their language. For today and tomorrow it says no weekday, because a wrong one slipped in once."""
+    days = (when.date() - now().date()).days
+    day = "today" if days == 0 else "tomorrow" if days == 1 else f"on {when.day} {when:%B}"
+    often = f", {OFTEN[repeat]}" if repeat != "once" else ""
+    must = str(when.day) if days > 1 else clock(when).split(":")[0]
+    return in_language(f'I will remind you: "{what}". That is {day} at {clock(when)}{often}. Is that right?', name, must_have=must)
 
 
 def in_words(when, repeat, what):

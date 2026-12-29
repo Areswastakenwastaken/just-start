@@ -78,7 +78,14 @@ def why_closed():
 
 def tap(text, wait=3, tries=20):
     for _ in range(tries):
-        match = next((place for place in places() if text.lower() in place[0].lower()), None)
+        seen = places()
+        # A new test phone is slow, so another app may hang, and Android's message about that covers ours
+        if any("isn't responding" in place[0] and "Unstuck" not in place[0] for place in seen):
+            _, x, y = next(place for place in seen if place[0] == "Wait")
+            adb("shell", "input", "tap", str(x), str(y))
+            time.sleep(3)
+            continue
+        match = next((place for place in seen if text.lower() in place[0].lower()), None)
         if match:
             adb("shell", "input", "tap", str(match[1]), str(match[2]))
             time.sleep(wait)
@@ -90,9 +97,14 @@ def tap(text, wait=3, tries=20):
     raise SystemExit(f"Could not find: {text}")
 
 
-try:
-    print(adb("install", "-r", "-g", "Unstuck.apk"))
-    adb("shell", "settings", "put", "global", "window_animation_scale", "0")
+def allow():
+    """Clearing the app takes these away again. Installing it with -g gave them."""
+    for what in ("RECORD_AUDIO", "READ_SMS", "POST_NOTIFICATIONS"):
+        adb("shell", "pm", "grant", "app.unstuck", f"android.permission.{what}")
+
+
+def use_it():
+    """From the first start until it has read an SMS."""
     adb("shell", "am", "start", "-n", "app.unstuck/.MainActivity")
     tap("without a key", wait=8, tries=40)
     shot("1_first")
@@ -126,6 +138,24 @@ try:
         why_closed()
         raise SystemExit("The SMS was not found")
     assert running() == first_run, "the app closed and started again on the way"
+
+
+try:
+    print(adb("install", "-r", "-g", "Unstuck.apk"))
+    adb("shell", "settings", "put", "global", "window_animation_scale", "0")
+    time.sleep(45)  # Google's own services are still being set up, and stop once or twice
+    for attempt in range(3):
+        try:
+            use_it()
+            break
+        except (SystemExit, AssertionError):
+            # Only if Android itself says that a part of Google stopped, and took our app along. A mistake of ours still fails
+            if attempt == 2 or not lost_a_part():
+                raise
+            print("Android stopped a part that the app needs, so starting over")
+            adb("shell", "pm", "clear", "app.unstuck")
+            allow()
+            time.sleep(30)
     number, excuses = 0, 2
     while number < 3:  # once it closed right after it started, so start it a few times more
         adb("shell", "am", "force-stop", "app.unstuck")

@@ -242,3 +242,7 @@ a.thing i { position: absolute; right: 4px; top: 50%; transform: translateY(-50%
   #paper li { margin: 0 0 3pt 16pt; list-style: disc outside; }
   #paper footer { margin-top: 18pt; padding-top: 7pt; border-top: .5pt solid #b9bfc6; font-size: 8.5pt; color: #5d6670; break-inside: avoid; }
 }
+
+/* In the apps: the way to the page for keys, as long as no mail or calendar is connected */
+.connect { display: block; width: fit-content; margin: 0 auto; padding: 4px 12px; color: #cfe0ea !important; font: 400 .8rem Oxanium, sans-serif; text-decoration: underline; text-underline-offset: 3px; }
+.connect:hover { color: #fff !important; }

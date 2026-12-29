@@ -363,6 +363,11 @@ def show_line(text, note="", always=True, headings=False):
                 f'<div class="line {size}" tabindex="0"><p>{words}</p>{more}</div>')
 
 
+def in_coach_language(text):
+    """A fixed line on a page, in the language that they picked for the coach. It is translated once, and then kept."""
+    return own_words(text) if chosen else text
+
+
 def show_coach(note=""):
     # In everyday help and on the schedule there is something to read, so the words always show
     show_line(s.line, note, always=not s.audio or s.stage in ("care", "everyday", "part", "day", "catch", "subs"),
@@ -763,8 +768,9 @@ def help_remember(said, file, before, language):
         say_ready("Check the days, then add them to your calendar.")
         return
     line, name = f"{everyday.in_words(*found[0])}. Is that right?", my_language()
-    coach_says(line if name == "English"
-               else everyday.in_language(line, name, must_have=str(found[0][0].day)))
+    if name != "English":  # said this way, it is clear that this is a thing to do, also after the translation
+        line = everyday.reminder_in(name, *found[0])
+    coach_says(line)
 
 
 def help_cook(said, food, before, language):
@@ -1118,7 +1124,7 @@ def day_page():
     if s.get("line"):
         show_coach(s.get("note", ""))
     else:
-        show_line("Here is your day." if schedule else "Nothing planned. Tell me what you need sorted.")
+        show_line(in_coach_language("Here is your day." if schedule else "Nothing planned. Tell me what you need sorted."))
     with st.container(key="answer"):
         if schedule:
             with st.container(key="todos"):
@@ -1196,7 +1202,7 @@ def alarm_page():
         why = f"{first['what']} · {when_words(first)}" if first else ""
         show_coach(why)
     else:
-        show_line("When do you usually fall asleep?", note="Then I can say when to get up. It stays on this device")
+        show_line(in_coach_language("When do you usually fall asleep?"), note="Then I can say when to get up. It stays on this device")
     with st.container(key="answer"):
         if bed:
             up = s.alarm["up"]
@@ -1246,7 +1252,7 @@ def goals_page():
     if steps:
         show_coach()
     else:
-        show_line("What do you want to reach?", note="I'll find the next small step. You can delete it any time")
+        show_line(in_coach_language("What do you want to reach?"), note="I'll find the next small step. You can delete it any time")
     with st.container(key="answer"):
         if steps:
             with st.container(key="found"):
@@ -1421,7 +1427,7 @@ def catch_page():
     if s.get("line"):
         show_coach(s.get("note", ""))
     else:
-        show_line("Show me your messages. I'll find what matters.",
+        show_line(in_coach_language("Show me your messages. I'll find what matters."),
                   note="A chat export, a screenshot, or paste an SMS. Sarvam reads it, and we don't save it")
     if s.get("catch_warning"):
         st.warning(s.pop("catch_warning"))
@@ -1464,6 +1470,8 @@ def catch_page():
             ways = [("Check my phone's messages", "sms", connect.has_phone(), lambda: catch_up(connect.read_phone())),
                     (f"Check my {apps.label(mail)}", "mail", only_here(mail), lambda: check_messages(mail)),
                     (f"Check my {apps.label(tasks)}", "task_alt", only_here(tasks), lambda: check_tasks(tasks))]
+            if getattr(st, "IN_AN_APP", False) and not (mail or tasks):
+                st.html('<a class="connect" href="/setup#apps">Connect your mail and calendar</a>')
             for label, icon, there, check in ways:
                 if there and st.button(label, icon=f":material/{icon}:", width="stretch"):
                     with st.spinner("Looking for what matters..."):
@@ -1546,7 +1554,7 @@ def subs_page():
         show_line(f"You pay about {subs.total(mine, 12)} a month." if costs else "Here is what comes back.",
                   note=f"{subs.total(mine)} a year · only this device keeps it" if costs else "Only this device keeps it")
     else:
-        show_line("What do you pay for again and again?",
+        show_line(in_coach_language("What do you pay for again and again?"),
                   note=("A CSV or Excel statement is read on this device" if store.on_own_computer() else
                         "Our server reads a CSV or Excel statement and doesn't keep it") + ". Only photos go to Sarvam")
     if s.get("catch_warning"):
@@ -1702,7 +1710,7 @@ def everyday_page():
     if s.get("line"):
         show_coach(s.get("note", ""))
     else:
-        show_line(question, note=everyday.PRIVACY if kind in ("explain", "remind") else "")
+        show_line(in_coach_language(question), note=everyday.PRIVACY if kind in ("explain", "remind") else "")
     with st.container(key="answer"):  # above the box for typing, which belongs near your thumb
         if kind == "todo":
             show_todos()
@@ -1772,7 +1780,7 @@ with st.container(key="panel"):
                 switch_language()
 
         if s.stage == "task":
-            show_line("What do you need sorted?" if FIXER else "What are you avoiding right now?")
+            show_line(in_coach_language("What do you need sorted?" if FIXER else "What are you avoiding right now?"))
             answer = get_answer()
             if answer:
                 with st.spinner("Thinking..."):

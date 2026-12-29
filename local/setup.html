@@ -10,7 +10,7 @@ button { min-height: 48px; border: 1px solid #56657a; border-radius: 24px; backg
 <input name="SARVAM_API_KEY" type="password" autocomplete="off" placeholder="Sarvam API key">
 <details><summary>Connect your apps (optional)</summary><div id="apps"><p>Unstuck can only read them. It never sends, changes or deletes anything. Tasks and calendars are sorted on this device, and Sarvam only sees one when you ask for help with it. Mail and Slack messages go to Sarvam, because it has to understand them.</p></div></details>
 <details><summary>What Sarvam sees</summary><div><p>Sarvam's computers do the thinking, so what you say, type and show is sent to them. They keep it until you tell them not to: on their website, open Settings, Workspace, Data policy, and choose No retention. PDFs are kept for 45 days, so a photo is safer.</p></div></details>
-<button>Save and start</button><button type="button" class="plain">Try it without a key</button></form>
+<p id="problem" role="alert" hidden></p><button>Save and start</button><button type="button" class="plain" id="back" hidden>Back</button><button type="button" class="plain" id="practice">Try it without a key</button></form>
 <script>
 const form = document.querySelector("form"), send = async more => { await fetch("/setup", { method: "POST", body: JSON.stringify({ ...Object.fromEntries(new FormData(form)), ...more }) }); location.href = "/"; };
 // Each app: its name, how to get the key, a page that helps, and the boxes to fill in
@@ -40,6 +40,19 @@ if (HAVE.includes("SARVAM_API_KEY")) document.querySelector("[name=SARVAM_API_KE
 const key = document.querySelector("[name=TRELLO_KEY]"), token = add(key.parentElement, "a", { target: "_blank", rel: "noreferrer", textContent: "Get your token (it can only read)", hidden: true });
 key.after(token);
 key.oninput = () => { token.hidden = !/^\w{20,}$/.test(key.value.trim()); token.href = `https://trello.com/1/authorize?name=Unstuck&expiration=never&scope=read&response_type=token&key=${encodeURIComponent(key.value.trim())}`; };
-form.onsubmit = event => { event.preventDefault(); send({}); };
-document.querySelector(".plain").onclick = () => send({ practice: true });
+const problem = document.querySelector("#problem"), pass = form.elements.GMAIL_APP_PASSWORD, address = form.elements.GMAIL_ADDRESS;
+form.onsubmit = event => {
+  event.preventDefault();
+  // Google refuses the normal password, so don't even save it. App passwords always have 16 letters
+  const wrong = pass.value.trim() && !/^[a-z]{16}$/i.test(pass.value.replace(/\s/g, "")) ? "That looks like your normal password, and Gmail doesn't accept it here. Make an app password: 16 letters, only for Unstuck. Nothing was saved."
+    : pass.value.trim() && !address.value.trim() && !HAVE.includes("GMAIL_ADDRESS") ? "Please add your Gmail address too." : "";
+  problem.textContent = wrong; problem.hidden = !wrong;
+  if (wrong) { pass.closest("details").open = true; document.querySelector("#apps").closest("details").open = true; pass.focus(); problem.scrollIntoView({ block: "center" }); return; }
+  send({});
+};
+// Someone who only looked at the settings can go back. With a key, practice mode would hide their real plans
+document.querySelector("#practice").onclick = () => send({ practice: true });
+document.querySelector("#practice").hidden = HAVE.includes("SARVAM_API_KEY");
+document.querySelector("#back").hidden = !HAVE.includes("SARVAM_API_KEY"); document.querySelector("#back").onclick = () => location.href = "/";
+if (location.hash === "#apps") document.querySelector("#apps").closest("details").open = true;
 </script></html>
