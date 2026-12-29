@@ -84,7 +84,11 @@ def good_news(one, text):
         line = everyday.ask("This message has good news for me. Tell me in one line of at most eight words, starting with "
                             "You got the or You passed. Say what I got, and nothing about what I have to do now. Write only "
                             "that line.", text, max_words=15).splitlines()[0]
-        line = everyday.keep_true([line], text)[0]
+        # An offer counts too: "we would like to offer you the job" is good news, before they have signed anything
+        fair = coach.pick(f'Is this a fair way to tell the reader the good news: "{line}"?', f"The message:\n{text[:4000]}", {
+            "yes": "Yes: the message gives or offers them exactly that",
+            "no": "No: it is about something else or someone else, or it is not in the message"}, sure=0.6)
+        line = line if fair == "yes" and not everyday.made_up(line, text) else ""
     return [{"id": uuid.uuid4().hex, "what": line.strip(" .!"), "kind": "news", "when": None, "exact": False,
              "scam": False, **source(one)}] if line else []
 

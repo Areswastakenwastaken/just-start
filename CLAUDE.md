@@ -111,6 +111,9 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    fixed warning, and is never refused as if they were the scammer. `TRICK` lists what a scam needs, such as a link or a number to call: a
    strict bill without one is not a scam. (built)
 
+28. On "My day", only a clear wish changes the plan. If `what_now` in `fixer.py` is unsure, it is small talk. Practice mode saves in its own files
+   (`file_for` in `store.py`): never put a ready-made example into the real ones, also not when the daily limit is reached. (built)
+
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
 ## Files

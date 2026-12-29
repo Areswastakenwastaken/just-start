@@ -1,5 +1,6 @@
 """PERSON 1: voice in and voice out."""
 import base64
+from array import array
 import io
 import os
 import re
@@ -87,7 +88,9 @@ def recording_problem(wav_bytes):
         if seconds(wav_bytes) > MAX_SECONDS:
             return f"That was over {MAX_SECONDS} seconds. Please say it in shorter parts."
         with wave.open(io.BytesIO(wav_bytes)) as clip:
-            if not any(clip.readframes(clip.getnframes())):  # Sarvam hears "yes" in this
+            loud = array("h", clip.readframes(clip.getnframes()))
+            # Sarvam hears "yes" in silence. A microphone that is muted still gives a tiny bit of noise
+            if not loud or max(max(loud), -min(loud)) < 100:  # the loudest is 32,767
                 return "I heard only silence. Check that your microphone isn't muted."
     except (wave.Error, EOFError):
         return "That recording didn't work. Please record it again."

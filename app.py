@@ -74,7 +74,7 @@ if "visitor" not in s:
     s.visitor = visitor
     if visitor is None:
         store.lock_old_files()
-store.AFTER_SAVING[:] = [lambda schedule: connect.set_reminders(
+store.AFTER_SAVING[:] = [lambda schedule: connect.set_reminders([] if voice.MOCK else  # nobody waits for an example
     sorted(schedule + subs.warnings(store.load_subs()), key=lambda part: part["start"]))]
 phone.keep_in_browser(s.saved if s.visitor else None)
 
@@ -1026,7 +1026,9 @@ def part_page():
         with st.spinner("Working on it..."):
             said, s.language = answer
             wish = fixer.what_now(said, f"{part['what']}\n{part['starter']}")
-            if wish == "done":
+            if just_talk(wish, said):
+                pass
+            elif wish == "done":
                 after_part(finish_part(part))
                 say_ready("One less to worry about.")
             elif wish == "later":
@@ -1083,6 +1085,18 @@ def put_off(part):
               else "No problem. I've found it another time.")
 
 
+def just_talk(wish, said):
+    """They only talk, or ask what is on their plan. Then nothing may change. Returns True if that was it."""
+    schedule = store.load_schedule()
+    if wish == "ask" and schedule:
+        coach_says(fixer.tell_plan(said, schedule, my_wish()))
+    elif wish in ("ask", "chat"):
+        say_ready("I'm listening. Tell me something new to plan, what you have finished, or what should change.")
+    else:
+        return False
+    return True
+
+
 def day_page():
     """Their schedule. They can tick things off, start one, or just say what should be different."""
     schedule = store.load_schedule()
@@ -1124,7 +1138,9 @@ def day_page():
             wish = fixer.what_now(said, "\n".join(part["what"] for part in schedule)) if schedule else "problem"
             names = everyday.which_done(said, [part["what"] for part in schedule]) if wish == "done" else []
             finished = [part for part in schedule if part["what"] in names]
-            if finished:
+            if just_talk(wish, said):
+                pass
+            elif finished:
                 for part in finished:
                     finish_part(part)
                 say_ready("One less to worry about.")
@@ -1138,8 +1154,13 @@ def day_page():
                 else:
                     say_ready("I'm here. Tell me one thing that you need sorted.")
             else:
-                store.save_schedule(fixer.change("not today" if wish == "later" else said, schedule))
-                say_ready("I've changed your plan. Have a look.")
+                before = [(part["what"], part["start"], part["minutes"]) for part in schedule]
+                new = fixer.change("not today" if wish == "later" else said, schedule)
+                if [(part["what"], part["start"], part["minutes"]) for part in new] == before:
+                    say_ready("Nothing had to change. Tell me what should be different, such as: not tonight.")
+                else:
+                    store.save_schedule(new)
+                    say_ready("I've changed your plan. Have a look.")
         next_page()
     if back_button():
         go_to("task")

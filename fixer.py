@@ -27,7 +27,10 @@ def split_up(problem, reference="", before="", hours=""):
     """Returns (parts, free hours, busy days). Each part is a dict with what, kind, minutes, day, time.
     Small questions at the same time are quicker than one big one, and more often right.
     hours is what they once told us about when they are free. It counts if they don't say it now."""
-    if MOCK or budget.used_up():
+    if budget.used_up() and not MOCK:  # no real replies until midnight, so keep their own words and invent nothing
+        return [{"what": " ".join(problem.split())[:80], "about": problem, "kind": "do", "minutes": 25, "day": "none",
+                 "time": "none"}], (DAY_STARTS, DAY_ENDS), []
+    if MOCK:
         return read_parts("Write the outline | make | 15 | Friday\nFill in the first half | make | 45 | Friday\n"
                           "Tell the group it is coming | message | 5 | none"), (DAY_STARTS, DAY_ENDS), []
     with ThreadPoolExecutor() as pool:
@@ -519,18 +522,45 @@ def move(part, schedule, today=None):
 def what_now(said, plan=""):
     """What they mean when they talk about their schedule or the part they are doing. plan is what is on it."""
     if MOCK or budget.used_up():
-        for word, result in (("done", "done"), ("later", "later"), ("stuck", "stuck"), ("new:", "problem")):
+        for word, result in (("done", "done"), ("later", "later"), ("stuck", "stuck"), ("new:", "problem"), ("hello", "chat"),
+                             ("what's next", "ask")):
             if word in said.lower():
                 return result
         return "change"
     return coach.pick("An assistant made this person a schedule or a first draft. What do they want now?", f"On it:\n{plan[:1500]}\n\nNow they say: {said[:2000]}", {
-        "done": "They say that something on it is finished, paid, sent or not needed any more",
+        "done": "They say that something on it is finished, paid, sent or not needed any more. Only yes or okay is not this",
         "later": "They can't or don't want to do it now, are too tired or busy, or want it or a reminder another time, "
                  "without saying when",
-        "change": "They want something in it different: another time, day, order, length, tone, language or part",
+        "change": "They want something in it different: another time, day, order, length, tone, language or part. Or they "
+                  "say when they are away, busy or free",
         "stuck": "They have a question about the work itself, don't understand it, or something doesn't work",
         "problem": "They tell about another problem or task, and nothing like it is on it yet",
-    }, sure=0.4) or "change"
+        "ask": "They only want to know what is on their schedule: what comes next, when something is, or how much there is to do",
+        "chat": "Nothing about it: a greeting, thanks, okay, yes, a compliment, testing the microphone, a mood, or a question "
+                "about the assistant itself, such as who it is or what it can do",
+    }, sure=0.4) or "chat"  # if unsure, never change something
+
+
+def tell_plan(question, schedule, language=None):
+    """The answer to "what's next?" or "when is the call?". Only what is really on their schedule."""
+    today = now().date()
+    def line(part):
+        start = datetime.fromisoformat(part["start"]); days = (start.date() - today).days
+        day = {0: "today", 1: "tomorrow"}.get(days, f"on {start:%A} {start.day} {start:%B}")
+        return f"{part['what']}, {day} at {everyday.clock(start)}, {part['minutes']} minutes"
+    lines = [line(part) for part in sorted(schedule, key=lambda part: part["start"])]
+    simple = f"Next: {lines[0]}." + (f" After that, {len(lines) - 1} more." if len(lines) > 1 else "")
+    if MOCK or budget.used_up():
+        return simple
+    plan = f"It is {now():%A}, {everyday.clock(now())} now.\n" + "\n".join(lines)
+    try:
+        answer = everyday.ask("Answer my question about my own plan in at most 40 words, and only from the plan. Copy every time "
+                              "exactly. If I ask what I have to do, name the next things in order, with their times. Don't give "
+                              "advice.", question, plan, max_words=40, language=language)
+    except Exception as error:
+        print("Reading out the plan without the model:", repr(error)[:100])
+        return simple
+    return simple if everyday.made_up(answer, plan) else answer
 
 
 def about_time(said):
@@ -600,7 +630,9 @@ def do_it(part, reference="", so_far="", wish="", language=None, facts=""):
     what, kind, problem = part["what"], part["kind"], part["about"]
     if kind not in ("message", "call", "make"):
         return ""
-    if MOCK or budget.used_up():
+    if budget.used_up() and not MOCK:
+        return so_far  # nothing made up, and what they have stays as it is
+    if MOCK:
         return "More of it, as you asked." if wish else "1. Why bees matter\n2. How a hive works\n3. What we can do"
     if kind == "message":
         if so_far:

@@ -75,8 +75,10 @@ def looks_right(name, value):
 
 
 def file_for(name):
-    """history.json, history.list.json, history.plan.json and history.me.json, next to each other."""
-    return FILE if name == "history" else FILE.with_name(f"{FILE.stem}.{name}.json")
+    """history.json, history.list.json, history.plan.json and history.me.json, next to each other. Practice mode has
+    its own files, or its ready-made examples would still be in their plans when they start for real."""
+    file = FILE.with_name("practice.json") if os.getenv("MOCK") == "1" else FILE
+    return file if name == "history" else file.with_name(f"{file.stem}.{name}.json")
 
 
 def read(name, empty):
