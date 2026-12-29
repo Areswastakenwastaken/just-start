@@ -42,6 +42,11 @@ button, .download { user-select: none; -webkit-user-select: none; -webkit-touch-
 /* The old words drift away while the coach is thinking */
 .stApp:has([data-testid="stSpinner"]) :is(.line, .note) { opacity: 0; transform: translateY(-30px); transition-delay: 0s; }
 [data-testid="stSpinner"] { position: absolute; opacity: 0; }  /* the star in trip.html shows "thinking" instead */
+/* Only if an answer takes long, the words show too. "long" is for the apps, see page.html */
+.st-key-long_wait [data-testid="stSpinner"], [data-testid="stSpinner"].long { position: fixed; left: 0; right: 0; bottom: 116px; z-index: 3; opacity: 1; width: auto; padding: 0 24px;
+  display: flex; justify-content: center; text-align: center; font-size: .92rem; color: #b9c5ce; animation: rise .8s 1.2s ease-out both; }
+.st-key-long_wait [data-testid="stSpinner"] > div { width: auto; flex: 0 1 auto; }  /* or the words stay on the left */
+.st-key-long_wait [data-testid="stSpinner"] :is(i, svg, [data-testid="stSpinnerIcon"]), .st-key-long_wait [data-testid="stSpinner"] > div > :first-child:not(:last-child) { display: none; }
 
 /* While the coach can be heard, only the star shows. Screen readers can still read the words */
 .orb-only :is(.line, .note) { opacity: 0; pointer-events: none; transition: opacity .4s; }

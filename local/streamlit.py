@@ -206,7 +206,7 @@ class spinner:
     def __enter__(self):
         if now.run.session.stopped:
             raise Stop
-        now.run.tell({"thinking": self.text})
+        now.run.tell({"thinking": self.text, "long": now.run.stack[-1].get("key") == "long_wait"})  # see app.py
 
     def __exit__(self, *problem):
         pass

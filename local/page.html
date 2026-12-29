@@ -99,7 +99,7 @@ async function send(event, quiet) {
 }
 function take(news) {
   const panel = document.querySelector(".st-key-panel");
-  if ("thinking" in news) { if (news.thinking !== null && panel && !panel.querySelector('[data-testid="stSpinner"]')) panel.append(make("div", { test: "stSpinner", textContent: news.thinking })); if (news.thinking === null) panel?.querySelector('[data-testid="stSpinner"]')?.remove(); return; }
+  if ("thinking" in news) { if (news.thinking !== null && panel) { let s = panel.querySelector('[data-testid="stSpinner"]'); if (!s) panel.append(s = make("div", { test: "stSpinner" })); s.textContent = news.thinking; s.classList.toggle("long", !!news.long); } if (news.thinking === null) panel?.querySelector('[data-testid="stSpinner"]')?.remove(); return; }
   if (news.old) return;
   if (news.fragment) { const e = [...document.querySelectorAll("*")].find(x => x.piece?.t === "fragment" && x.piece.id === news.fragment); const inner = news.tree.kids[0]; if (e && inner?.t === "fragment") fill(e, inner.kids); else if (e && inner) fill(e, news.tree.kids); return; }
   if (news.toasts && !("fragment" in news)) { fill(app.firstElementChild ?? app.appendChild(DRAW.box()), news.tree.kids); for (const text of news.toasts) { const t = make("div", { className: "toast", role: "status", textContent: text }); toasts.append(t); setTimeout(() => t.remove(), 4500); } }

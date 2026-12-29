@@ -114,6 +114,10 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
 28. On "My day", only a clear wish changes the plan. If `what_now` in `fixer.py` is unsure, it is small talk. Practice mode saves in its own files
    (`file_for` in `store.py`): never put a ready-made example into the real ones, also not when the daily limit is reached. (built)
 
+29. "Check my email" is a request to the app, and not a task to plan. `which_page` in `everyday.py` knows what they ask for, and `do_as_asked` in
+   `app.py` does it on every page. What the app can't do, such as opening Chrome, it says honestly. When you test, never load the owner's mail or
+   other keys: only `SARVAM_API_KEY`. (built)
+
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
 ## Files

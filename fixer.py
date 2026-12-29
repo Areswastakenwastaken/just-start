@@ -18,6 +18,7 @@ from voice import MOCK
 # What each part can be. The first three are things that we can make for them
 KINDS = ("message", "call", "make", "do", "fixed")  # fixed is an appointment
 DAY_STARTS, DAY_ENDS = 9, 21   # hours, unless they say when they are free
+OPEN = (10, 18)                # when offices, doctors and shops pick up the phone, and not on Sundays
 BREAK = timedelta(minutes=15)  # between two things
 FIELDS = {"id", "what", "kind", "minutes", "start", "by", "exact", "late", "moved", "starter", "about"}
 MOST_A_DAY = 4                 # more only if it would be late otherwise
@@ -398,16 +399,24 @@ def make_schedule(parts, free, busy, others=(), start=None):
             waiting.append(part)
     # Spread things out if that is in time. If not, fill the days, and in the end also use the late
     # evening. Never use a day on which they have no time: then it is late, and we say so
-    for most, hours in ((MOST_A_DAY, free), (99, free), (99, (free[0], max(free[1], 23)))):
-        result = fit_in(waiting, taken, hours, closed, today, most, limits)
+    for most, hours, office in ((MOST_A_DAY, free, True), (99, free, True), (99, free, False),
+                                (99, (free[0], max(free[1], 23)), False)):
+        result = fit_in(waiting, taken, hours, closed, today, most, limits, office)
         if not any(part["late"] for part in result):
             break
     return sorted(placed + result, key=lambda part: part["start"])
 
 
-def fit_in(waiting, taken, free, closed, today, most, limits=None):
-    """Put each part into the first gap that is long enough."""
-    taken, result, counts = list(taken), [], {}
+def is_office_call(part):
+    """A call to a dentist or a bank only makes sense when they are open. Family and friends pick up later too."""
+    return part["kind"] == "call" or bool(re.search(
+        r"(?i)\b(call|phone|ring|visit|go to)\b.*\b(bank|doctor|dentist|clinic|hospital|vet|office|company|shop|school|college|library|"
+        r"post office|plumber|electrician|mechanic|garage|salon)\b", part["what"]))
+
+
+def fit_in(waiting, taken, free, closed, today, most, limits=None, office=True):
+    """Put each part into the first gap that is long enough. office is False if keeping to opening hours made it late."""
+    taken, result, counts, after = list(taken), [], {}, {}  # after: what waits for a call that is tomorrow
     # The next five minutes, so 14:41 becomes 14:45
     earliest = today.replace(second=0, microsecond=0) + timedelta(minutes=-today.minute % 5)
     first_day = earliest.date().isoformat()
@@ -419,9 +428,13 @@ def fit_in(waiting, taken, free, closed, today, most, limits=None):
         urgent[part["id"]] = soonest[same] = min(part["by"] or "9999", soonest.get(same, "9999"))
     order = sorted(waiting, key=lambda part: urgent[part["id"]])
     for part in order:
-        length, start = timedelta(minutes=part["minutes"]), earliest
-        while (start.hour < free[0] or start + length > start.replace(hour=0, minute=0) + timedelta(hours=free[1])
-               or start.date() in closed or counts.get(start.date(), 0) >= most
+        same = part["about"] or part["id"]
+        length, start = timedelta(minutes=part["minutes"]), max(earliest, after.get(same, earliest))
+        hours, calls = free, office and is_office_call(part)
+        if calls and min(free[1], OPEN[1]) > max(free[0], OPEN[0]):  # or they only have time in the evening
+            hours = max(free[0], OPEN[0]), min(free[1], OPEN[1])
+        while (start.hour < hours[0] or start + length > start.replace(hour=0, minute=0) + timedelta(hours=hours[1])
+               or calls and start.weekday() == 6 or start.date() in closed or counts.get(start.date(), 0) >= most
                or any(start < other + timedelta(minutes=minutes) + BREAK and other < start + length + BREAK
                       for other, minutes in taken)):
             start += timedelta(minutes=5)
@@ -432,7 +445,10 @@ def fit_in(waiting, taken, free, closed, today, most, limits=None):
         result.append({**part, "start": start.isoformat(), "late": late})
         taken.append((start, part["minutes"]))
         counts[start.date()] = counts.get(start.date(), 0) + 1
-        earliest = max(earliest, start)  # keep the order they belong in
+        if calls or same in after:  # the shop is closed now, but everything else needn't wait for that
+            after[same] = max(after.get(same, start), start)
+        else:
+            earliest = max(earliest, start)  # keep the order they belong in
     return result
 
 
@@ -547,7 +563,7 @@ def tell_plan(question, schedule, language=None):
     def line(part):
         start = datetime.fromisoformat(part["start"]); days = (start.date() - today).days
         day = {0: "today", 1: "tomorrow"}.get(days, f"on {start:%A} {start.day} {start:%B}")
-        return f"{part['what']}, {day} at {everyday.clock(start)}, {part['minutes']} minutes"
+        return f"{part['what']}, {day} at {everyday.clock(start)}, takes {part['minutes']} minutes"
     lines = [line(part) for part in sorted(schedule, key=lambda part: part["start"])]
     simple = f"Next: {lines[0]}." + (f" After that, {len(lines) - 1} more." if len(lines) > 1 else "")
     if MOCK or budget.used_up():

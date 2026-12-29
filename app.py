@@ -5,6 +5,7 @@ import random
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
 from html import escape
 from pathlib import Path
@@ -399,11 +400,19 @@ def give_points(points, reason):
     return reason if after == before else f"{reason} Your star is now {after}!"
 
 
+@contextmanager
+def long_wait(text):
+    """Most answers take a second or two. If one takes long, say so, or it looks as if the app has stopped."""
+    with st.container(key="long_wait"), st.spinner(own_words(text)):
+        yield
+
+
 def give_help(problem):
     """Suggest a way to fix what they are stuck on, then ask if it worked."""
     talk = s.talk + f"Me: {problem}\n"
-    answer = coach.solve(s.task, s.blocker, s.plan[s.at], talk, s.details, language=chosen,
-                         reference=s.get("reference", ""), work=s.get("work", ""))
+    with long_wait("Let me think this through. It can take half a minute."):
+        answer = coach.solve(s.task, s.blocker, s.plan[s.at], talk, s.details, language=chosen,
+                             reference=s.get("reference", ""), work=s.get("work", ""))
     coach_says(answer, spoken=coach.main_point(answer))
     s.talk = talk + f"You: {s.line}\n"  # so the next idea is a different one
     s.stage = "help"
@@ -657,7 +666,9 @@ def help_write(said, chat, before, language):
 
 def explain_topic(said, language, before=""):
     """Something in general, such as how a volcano works. Only the main point is said aloud."""
-    s.title, s.result = everyday.explain_topic(said, before, language)
+    size = everyday.how_much(said)
+    with long_wait("This is a big one. Give me about a minute.") if size == "big" else nullcontext():
+        s.title, s.result = everyday.explain_topic(said, before, language, size)
     s.note, s.wants_pdf = s.title, "pdf" in said.lower()
     coach_says(s.result, spoken=coach.main_point(s.result))
 
@@ -1025,6 +1036,9 @@ def part_page():
     if answer:
         with st.spinner("Working on it..."):
             said, s.language = answer
+            if do_as_asked(said):
+                s.pop("ends_at", None)
+                next_page()
             wish = fixer.what_now(said, f"{part['what']}\n{part['starter']}")
             if just_talk(wish, said):
                 pass
@@ -1046,8 +1060,9 @@ def part_page():
                 s.edits = s.get("edits", 0) + 1
                 say_ready("I've changed it.")
             else:  # a question about the work, so help with that
-                help_with = coach.solve(part["about"] or part["what"], "", part["what"], f"Me: {said}\n",
-                                        language=chosen, work=part["starter"])
+                with long_wait("Let me think this through. It can take half a minute."):
+                    help_with = coach.solve(part["about"] or part["what"], "", part["what"], f"Me: {said}\n",
+                                            language=chosen, work=part["starter"])
                 coach_says(help_with, spoken=coach.main_point(help_with))
                 s.helping = True
         next_page()
@@ -1135,6 +1150,8 @@ def day_page():
         with st.spinner("Working on it..."):
             said, s.language = answer
             s.note = ""
+            if do_as_asked(said):
+                next_page()
             wish = fixer.what_now(said, "\n".join(part["what"] for part in schedule)) if schedule else "problem"
             names = everyday.which_done(said, [part["what"] for part in schedule]) if wish == "done" else []
             finished = [part for part in schedule if part["what"] in names]
@@ -1313,6 +1330,55 @@ def check_messages(from_apps):
     s.catch_warning = problems or s.get("catch_warning", "")
 
 
+def check_for_me(said):
+    """They asked us to look at their mail, messages or calendar, so do it. If we can't, say what is missing."""
+    s.stage, s.note, s.line = "catch", "", None
+    s.pop("found", None)
+    mail, tasks = apps.connected(apps.MESSAGES), apps.connected(apps.TASKS)
+    calendar = re.search(r"(?i)calend|कैलेंडर", said)
+    try:
+        if only_here(tasks) and (calendar or not only_here(mail)) and not (connect.has_phone() and not calendar):
+            check_tasks(tasks)
+        elif only_here(mail):
+            check_messages(mail)
+        elif connect.has_phone():
+            catch_up(connect.read_phone())
+        elif getattr(st, "IN_AN_APP", False) or s.visitor is None:
+            say_ready("I can't see your mail yet. Press the gear in the menu, connect it, and ask me again.")
+        else:
+            say_ready("This website can't open your mail, but the Unstuck app can. You can also paste a message here.")
+    except connect.CannotConnect as problem:
+        s.catch_warning = str(problem)
+
+
+def do_as_asked(said):
+    """They want the app itself to do something, such as "check my email". Returns True if that was it. Only things that
+    they have to do themselves go into their day."""
+    page = everyday.which_page(said)
+    if page == "catch":
+        check_for_me(said)
+    elif page == "list" and re.search(r"(?i)\b(add|put|write)\b|जोड़|likh|daal", said):
+        s.stage, s.kind, s.result, s.so_far = "everyday", "todo", "", ""
+        help_out(re.sub(r"(?i)^\W*(please |can you )*(add|put|write)\s+|\s+(to|on|in) (my|the) [\w -]*list\W*$", "", said))
+    elif page == "list":
+        go_to("everyday", "todo")
+    elif page in ("alarm", "goals"):
+        go_to(page)
+    elif page == "day":
+        s.stage, s.note = "day", ""
+        if store.load_schedule():
+            coach_says(fixer.tell_plan(said, store.load_schedule(), my_wish()))
+        else:
+            say_ready("Your day is still empty. Tell me what you need sorted.")
+    elif page == "cant":  # be honest, instead of planning "Open Chrome"
+        s.stage, s.note = "day", ""
+        say_ready("I can't do that one. But I can plan your day, write a message, explain something or find what matters in "
+                  "your messages.")
+    else:
+        return False
+    return True
+
+
 def check_tasks(from_apps):
     """What the task apps have for them. It is sorted already, so Sarvam doesn't see it."""
     found, problems = apps.read_all(from_apps)
@@ -1412,7 +1478,8 @@ def catch_page():
         with st.spinner("Looking for what matters..."):
             said, s.language = answer
             text = s.pop("reference", "") if said == everyday.PHOTO_ONLY else said
-            catch_up(connect.read_chat(text))
+            if len(text.split()) > 14 or not do_as_asked(text):  # a short one can be a request, and not a message to read
+                catch_up(connect.read_chat(text))
         next_page()
     if back_button():
         go_to("task")
@@ -1712,6 +1779,9 @@ with st.container(key="panel"):
                     s.task, s.language = answer
                     if "reference" not in s and everyday.is_trick(s.task):  # they pasted a scam
                         warn_of_trick(s.task)
+                        next_page()
+                    if not (s.get("coach_only") or s.get("from_list") or s.get("want_coach") or "reference" in s
+                            ) and do_as_asked(s.task):
                         next_page()
                     # "Remind me to pay the rent" is a request, and not something they are avoiding
                     coaching = s.get("want_coach") or not FIXER

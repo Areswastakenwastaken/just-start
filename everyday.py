@@ -43,9 +43,19 @@ STYLE = (
 )
 
 
+# They want a message to sound angrier or stronger
+FIRMER = re.compile(r"(?i)\b(angr\w+|firm\w*|strict\w*|strong\w*|tough\w*|harsh\w*|rud\w+|seriou\w+|direct|aggressive\w*|gussa|gusse|sakht)\b|"
+                    r"गुस्स|सख्त|கோப|কড়া|రాగ")
+
+
 def ask(instruction, request, file="", before="", max_words=150, language=None, think="none"):
     """before is our last answer, when they want something changed in it."""
     text = request
+    if before and FIRMER.search(request):  # "angrier" alone changed only a word or two
+        request += (". So write it new, in short and direct sentences. Keep every fact and time in it, and what it asks for, and never "
+                    "add something that happened. If something in it went wrong, say that this is not okay. Say exactly what I "
+                    "expect them to do. Leave out softeners such as I would appreciate, if possible, sorry and hope you are well. "
+                    "It stays polite: no insults and no threats")
     if before:
         text = (f"Your last answer was:\n{before}\n\nWhat I want changed: {request}\n\nWrite the whole "
                 "answer again with this change. If I ask for another tone, such as friendlier, choose "
@@ -113,8 +123,9 @@ ASKS = {
     "explain": "Asks what a bill, letter, message, document or chat means or says, or asks to explain a topic, an "
                "idea or how something works, also as a PDF",
     "todo": "Asks for a list, or names several different things they have to do",
-    "remind": "Asks to be reminded of something on a day or at a time",
-    "cook": "Asks what to cook or eat, or what groceries to buy",
+    "remind": "Asks for a reminder or an alarm, with a word such as remind, alarm or don't let me forget. Only naming a "
+              "task and its deadline is not this",
+    "cook": "Asks what to cook or eat, or what to buy for a meal",
 }
 MOCK_WORDS = {"message": ("message", "email", "refund", "complain"), "remind": ("remind",),
               "explain": ("explain", "bill"), "cook": ("cook", "fridge"), "todo": ("list",)}
@@ -128,6 +139,44 @@ def which_kind(text):
     kind = coach.pick("What does this person want an assistant to do?", text[:2000],
                       {**ASKS, "other": "Something else, or it is not clear"}, sure=0.6)
     return None if kind == "other" else kind
+
+
+# "I have to answer my mail" is their own task, and not a request to us
+OWN_TASK = re.compile(r"(?i)^\W*(i|we)('m|'ve)?\s+(have|need|want|must|should|keep|am|got|lost|gotta|free|busy|away|tired)\b(?!.*\b(you to|to see|to know|to hear)\b)")
+LOOK = re.compile(r"(?i)^\W*(hey |please |can you |could you )*(check|read|look (at|in|into|through)|open|show me|show|go through) (all )?(my |the )?"
+                  r"(new |latest |unread )?(gmail|e-?mails?|mails?|inbox|messages?|sms|texts?|whatsapp|calendar)\b")
+CHORE = re.compile(r"(?i)\b(clean|clear|delete|answer|reply|sort out|empty|organi[sz]e|unsubscribe)\b")
+# Only a clear order can be something that we can't do. Prism alone also refused "write my resume"
+ORDER = re.compile(r"(?i)^\W*(hey |please |can you |could you |will you )*(open|launch|play|search|google|browse|turn (on|off)|switch (on|off)|"
+                   r"tell me (a joke|the news|the weather|the score))\b|\b(weather|joke|who won|cricket score|mausam|gaana (chala|baja)\w*)\b")
+REMINDER = re.compile(r"(?i)remind|alarm|wake me|forget|notify|yaad|याद|भूल|நினைவ|மறக்க|মনে করি|గుర్తు|ನೆನಪ|ഓർമ|યાદ|ਯਾਦ|ମନେ ପକା|आठवण")
+
+
+def which_page(text):
+    """What they ask the app itself to do or to open, such as "check my email". Without this it became a task: "Check your
+    email, today at 5". Returns None for everything else, also for tasks about mail."""
+    if MOCK or budget.used_up():
+        words = {"check my": "catch", "wake up": "alarm", "my goals": "goals", "my day": "day", "my list": "list", "open chrome": "cant"}
+        return next((page for word, page in words.items() if word in text.lower()), None)
+    if OWN_TASK.search(text):
+        return None
+    if LOOK.search(text):
+        return "catch"
+    page = coach.pick("What does this person want from their assistant right now?", text[:1000], {
+        "catch": "That the assistant checks, reads or looks through their mail, inbox, messages, SMS, WhatsApp or calendar, or tells "
+                 "them what is new or important in it",
+        "alarm": "To know when to get up, when to go to sleep, or how much sleep they get",
+        "goals": "To see or open their goals",
+        "day": "To hear or see what is on their own plan, schedule or day",
+        "list": "To see their to-do list, or to put something on that list",
+        "cant": "Something that only a computer, a phone or the internet can do: open a program or a website, play music or a video, "
+                "search the web, the weather, news or sports results, change a setting, send something right now, or a joke",
+        "else": "Anything else: something that they themselves have to do, clean, buy, book, pay, answer or are putting off, also "
+                "about mail, a call or waking up early, a problem, a plan, small talk, or a wish for a message, an explanation, a reminder, an "
+                "alarm at a certain time, their subscriptions or a meal"}, sure={"catch": 0.7, "alarm": 0.7, "goals": 0.6, "day": 0.5,
+                                                                               "list": 0.6, "cant": 0.5, "else": 0})
+    wrong = page == "cant" and not ORDER.search(text) or page == "catch" and CHORE.search(text)
+    return None if page == "else" or wrong else page
 
 
 def asked_for(text):
@@ -145,7 +194,7 @@ def asked_for(text):
                  "it to be done for them", **ASKS,
          "subs": "Wants a list or an overview of all their subscriptions or regular payments, or wants to know what "
                  "those cost together. One bill to pay is not this"})
-    return None if kind == "task" else kind
+    return None if kind == "task" or (kind == "remind" and not REMINDER.search(text)) else kind
 
 
 # If someone keeps putting off one of these, we can get it ready for them right now
@@ -392,7 +441,8 @@ def adds_something(request, file, before, message):
                     "mentioned, or it says something different from what they meant",
             "about": "It talks about the person who gets it as if they were someone else, such as the landlord "
                      "has not fixed it, in a message to the landlord",
-            "scolds": "It blames or scolds the person who gets it, such as you keep ignoring me",
+            "scolds": "It insults or threatens the person who gets it" if FIRMER.search(request) else
+                      "It blames or scolds the person who gets it, such as you keep ignoring me",
             "fine": "It says what they asked for. A greeting, thanks, sorry, a kind wish, please, a "
                     "question about what to do next, and nicer words are all fine",
         }) in ("adds", "scolds", "about")
@@ -557,7 +607,15 @@ SIZES = {
 CHECK_IT = "Written by Unstuck, with Sarvam AI. It can be wrong, so check what is important."  # under every PDF
 
 
-def explain_topic(question, before="", language=None):
+def how_much(question):
+    """How long the explanation gets: one of SIZES."""
+    if MOCK or budget.used_up():
+        return "big" if "detail" in question else "small"
+    return coach.pick("How much does this person want to know?", question[:2000],
+                      {name: about for name, (about, _) in SIZES.items()}, sure=0.4) or "normal"
+
+
+def explain_topic(question, before="", language=None, size="normal"):
     """Anything in general, such as what TDS means or how a volcano works. It is as long as the topic needs.
     Returns (title, answer). Headings in the answer start with a #. before is our last answer about it."""
     if MOCK or budget.used_up():
@@ -570,8 +628,6 @@ def explain_topic(question, before="", language=None):
         text = (f"You explained this to me:\n{before}\n\nNow I say: {question}\n\nIf that is a new question, answer only that. If "
                 "I want your explanation changed, such as longer, shorter or in another language, write all of it again, and let "
                 "the title name the topic, not the change.")
-    size = coach.pick("How much does this person want to know?", question[:2000],
-                      {name: about for name, (about, _) in SIZES.items()}, sure=0.4) or "normal"
     answer = coach.ask_llm(
         "Explain what I ask about, so that I really understand it.\n"
         "The first line is # and a title of 2 to 6 words. The next line is the main point in one or two sentences of at "
