@@ -246,3 +246,8 @@ a.thing i { position: absolute; right: 4px; top: 50%; transform: translateY(-50%
 /* In the apps: the way to the page for keys, as long as no mail or calendar is connected */
 .connect { display: block; width: fit-content; margin: 0 auto; padding: 4px 12px; color: #cfe0ea !important; font: 400 .8rem Oxanium, sans-serif; text-decoration: underline; text-underline-offset: 3px; }
 .connect:hover { color: #fff !important; }
+
+/* The other pages, under More in the sidebar */
+.st-key-more { gap: 2px; padding-left: 10px; border-left: 1px solid #1b2231; margin-left: 6px; }
+.st-key-more_folded { display: none !important; }
+body:not(.menu-open) .st-key-more { padding-left: 0; margin-left: 0; border: 0; }

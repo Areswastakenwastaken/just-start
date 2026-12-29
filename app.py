@@ -76,14 +76,14 @@ if "visitor" not in s:
     if visitor is None:
         store.lock_old_files()
 store.AFTER_SAVING[:] = [lambda schedule: connect.set_reminders([] if voice.MOCK else  # nobody waits for an example
-    sorted(schedule + subs.warnings(store.load_subs()), key=lambda part: part["start"]))]
+    sorted(fixer.coming(schedule) + subs.warnings(store.load_subs()), key=lambda part: part["start"]))]
 phone.keep_in_browser(s.saved if s.visitor else None)
 
 if FIXER and "looked" not in s:  # once each visit: what was missed gets a new time, without a fuss
     s.looked = True
     before = store.load_schedule()
     schedule, moved = fixer.move_missed(before)
-    if len(schedule) < len(before) or moved:  # an appointment that is over goes away
+    if schedule != before or connect.can_ring:  # an appointment that is over goes away
         store.save_schedule(schedule)
     if moved:
         s.reward = f"I found a new time for {len(moved)} thing{'s' if len(moved) > 1 else ''} you missed"
@@ -190,6 +190,11 @@ def read_answer(sent):
         st.warning("I can't help with something that could hurt someone. "
                    "Tell me about something else.")
         return None
+    page = s.get("kind") if s.stage == "everyday" else s.stage
+    if text and "reference" not in s and everyday.belongs_elsewhere(page, text):  # do it anyway, like on the first page
+        forget_task()
+        s.stage, s.pending = "task", ("task", text, language)
+        st.rerun()
     return (s.stage, text, language) if text else None
 
 
@@ -556,7 +561,7 @@ def finish(finished, points=store.FINISH_POINTS):
 
 def forget_task():
     for key in list(s.keys()):
-        if key not in ("coach_language", "visitor", "saved", "my_voice", "language", "looked"):  # keep for the next task
+        if key not in ("coach_language", "visitor", "saved", "my_voice", "language", "looked", "more"):  # keep for the next task
             del s[key]
 
 
@@ -765,12 +770,29 @@ def help_remember(said, file, before, language):
         return
     s.reminders, s.result = found, everyday.as_lines(found)
     if len(found) > 1:
-        say_ready("Check the days, then add them to your calendar.")
+        say_ready("Check the days. Shall I set them?")
         return
     line, name = f"{everyday.in_words(*found[0])}. Is that right?", my_language()
     if name != "English":  # said this way, it is clear that this is a thing to do, also after the translation
         line = everyday.reminder_in(name, *found[0])
     coach_says(line)
+
+
+def set_reminder():
+    """They said yes, so it is in their day now, and we say honestly who will remind them."""
+    new = [fixer.as_part(*reminder) for reminder in s.reminders]
+    store.save_schedule(sorted(store.load_schedule() + new, key=lambda part: part["start"]))
+    reward = reward_chore(everyday.KINDS["remind"][0])
+    store.change_todos(remove=[s.get("from_list")])
+    forget_task()
+    s.stage, s.reward = "day", reward
+    if connect.has_phone():
+        say_ready("It's set. Your phone will remind you.")
+    elif connect.can_ring:
+        say_ready("It's set. I'll remind you while Unstuck is open.")
+        s.note = "Will it be closed then? Add it to your calendar with the button below"
+    else:
+        say_ready("It's on your day. Add it to your calendar too, so that it can remind you.")
 
 
 def help_cook(said, food, before, language):
@@ -952,6 +974,9 @@ def when_words(part):
 def finish_part(part):
     """It is done, so take it off the schedule and make the star older."""
     schedule = [other for other in store.load_schedule() if other["id"] != part["id"]]
+    again = fixer.next_time(part)  # a reminder for every day comes back tomorrow
+    if again:
+        schedule = sorted([*schedule, again], key=lambda other: other["start"])
     store.save_schedule(schedule)
     me = about_you.count(store.load_me(), "done", about_you.part_of_day(store.now()))
     store.save_me(goals.remember(me, part) if part.get("goal") else me)
@@ -1030,6 +1055,12 @@ def part_page():
             st.rerun()
         if plain_button(later, "Later", icon=":material/schedule:"):
             put_off(part)
+            st.rerun()
+        if part.get("often", "once") != "once" and plain_button(st, "Stop this reminder", icon=":material/notifications_off:"):
+            schedule = [other for other in store.load_schedule() if other["id"] != part["id"]]
+            store.save_schedule(schedule)
+            after_part(schedule)
+            say_ready("I won't remind you of that any more.")
             st.rerun()
         if "ends_at" not in s:
             if plain_button(more, "Start", icon=":material/timer:"):
@@ -1134,6 +1165,8 @@ def day_page():
                         finish_part(part)
                         st.rerun()
                     late = " · late" if part["late"] else ""
+                    if part.get("often", "once") != "once":
+                        late += f" · {everyday.OFTEN[part['often']]}"
                     name.html(f'<p class="thing plan-part"><b>{escape(part["what"])}</b>{when_words(part)} · '
                               f'{part["minutes"]} min{late}</p>')
                     if plain_button(start, "Open" if part["kind"] == "fixed" or part["starter"] else "Start",
@@ -1141,7 +1174,7 @@ def day_page():
                         with st.spinner("Working on it..."):
                             open_part(part)
                         st.rerun()
-            events = [(datetime.fromisoformat(part["start"]), "once", part["what"]) for part in schedule]
+            events = [(datetime.fromisoformat(part["start"]), part.get("often", "once"), part["what"]) for part in schedule]
             st.download_button("Remind me of all this", everyday.calendar_file(
                 events, [part["minutes"] for part in schedule], [part["id"] for part in schedule]),
                 "my-day.ics", "text/calendar", icon=":material/notifications:", on_click="ignore",
@@ -1678,23 +1711,33 @@ DOWNLOAD = ('<a class="download" href="https://github.com/Areswastakenwastaken/j
 
 
 def side_menu():
-    """All the pages, in the sidebar. The one that is open looks different."""
+    """People can ask for everything on the first page, so only the main pages always show. The others are shortcuts, and
+    fold away under More. They are always there for the page, and style.css hides them."""
     planned, todos = len(store.load_schedule()), len(store.load_todos())
     pages = [("New", "edit_square", "task", None),
              (f"My day ({planned})" if planned else "My day", "calendar_today", "day", None),
-             ("My alarm", "alarm", "alarm", None),
-             ("My goals", "flag", "goals", None),
-             (f"My list ({todos})" if todos else "My list", "checklist", "everyday", "todo"),
              ("Catch me up", "mark_email_unread", "catch", None),
-             *((everyday.KINDS[kind][0], everyday.KINDS[kind][1], "everyday", kind)
-               for kind in ("message", "explain", "remind", "cook")),
-             ("Subscriptions", "autorenew", "subs", None),
              ("What you know about me", "person", "about", None)]
-    for label, icon, stage, kind in pages:
-        is_open = s.stage == stage and s.get("kind") == kind
-        if menu.button(label, icon=f":material/{icon}:", key=f"page_{kind or stage}", width="stretch",
-                       type="secondary" if is_open else "tertiary"):
-            go_to(stage, kind)
+    more = [("My alarm", "alarm", "alarm", None),
+            ("My goals", "flag", "goals", None),
+            (f"My list ({todos})" if todos else "My list", "checklist", "everyday", "todo"),
+            *((everyday.KINDS[kind][0], everyday.KINDS[kind][1], "everyday", kind)
+              for kind in ("message", "explain", "remind", "cook")),
+            ("Subscriptions", "autorenew", "subs", None)]
+
+    def show(place, items):
+        for label, icon, stage, kind in items:
+            is_open = s.stage == stage and s.get("kind") == kind
+            if place.button(label, icon=f":material/{icon}:", key=f"page_{kind or stage}", width="stretch",
+                            type="secondary" if is_open else "tertiary"):
+                go_to(stage, kind)
+    show(menu, pages)
+    if menu.button("Less" if s.get("more") else "More", icon=f":material/{'expand_less' if s.get('more') else 'more_horiz'}:",
+                   key="more_pages", width="stretch", type="tertiary"):
+        s.more = not s.get("more")
+        st.rerun()
+    with menu:
+        show(st.container(key="more" if s.get("more") else "more_folded"), more)
 
 
 def back_button():
@@ -1724,6 +1767,15 @@ def everyday_page():
     if answer:
         with st.spinner("Working on it..."):
             said, s.language = answer
+            if result and kind == "remind":
+                answer_is = everyday.is_it_right(said, result)
+                if answer_is == "yes":
+                    set_reminder()
+                    st.rerun()
+                if answer_is == "no":
+                    forget_task()
+                    s.reward = "Okay, nothing is set"
+                    st.rerun()
             wish = everyday.next_wish(said, result) if result and kind == "message" else "change"
             if wish == "done":
                 finish_chore()
@@ -1736,7 +1788,11 @@ def everyday_page():
         next_page()
     if back_button():
         go_to("task")
-    if result and plain_button(st, "Done, thanks", icon=":material/check:"):
+    if result and kind == "remind":
+        if plain_button(st, "Yes, set it" if len(s.reminders) == 1 else "Yes, set them", icon=":material/check:"):
+            set_reminder()
+            st.rerun()
+    elif result and plain_button(st, "Done, thanks", icon=":material/check:"):
         finish_chore()
 
 
@@ -1780,7 +1836,8 @@ with st.container(key="panel"):
                 switch_language()
 
         if s.stage == "task":
-            show_line(in_coach_language("What do you need sorted?" if FIXER else "What are you avoiding right now?"))
+            show_line(in_coach_language("What do you need sorted?" if FIXER else "What are you avoiding right now?"),
+                      note=in_coach_language("Such as: write to my landlord, explain how UPI works, or remind me at 9 pm"))
             answer = get_answer()
             if answer:
                 with st.spinner("Thinking..."):

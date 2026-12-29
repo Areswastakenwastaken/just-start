@@ -10,8 +10,8 @@ What the app is and how it works: see `CLAUDE.md`. How to run it: see `README.md
 - All the planned features are built and on GitHub, including file uploads.
 - The current version is the last row of the version history below, which also shows how
   we got here and how to go back.
-- The app is live (the team has the link) with real replies and voice (`MOCK=0`), up
-  to about 100 rupees a day. It also runs locally at http://localhost:8501.
+- The app is live (the team has the link) with real replies and voice (`MOCK=0`),
+  without a daily limit. It also runs locally at http://localhost:8501.
 - **After every push that changes a `.py` file, reboot the live app** (share.streamlit.io, the
   app's menu, Reboot). Otherwise it can mix new and old files, and every answer fails.
 
@@ -72,7 +72,8 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `f197039` | 29 Dec | README only: new pictures of the current app, and a guide to installing the Android and Windows apps, connecting mail and calendars, and what works only there | `README.md`, `docs/` |
 | `379f076` | 29 Dec | Talking on "My day" never changes the plan by accident: hello, thanks and okay get an answer, and "what's next?" reads out the plan. Practice mode has its own files (`practice.*.json`), so its examples are not in someone's real plan any more, and the daily limit makes no examples up either. A muted microphone gets the right message, and a job offer counts as good news | `fixer.py`, `app.py`, `store.py`, `voice.py`, `inbox.py` |
 | `ebf7d15` | 29 Dec | Calls to offices, doctors and shops are planned between 10 AM and 6 PM and not on Sundays, while calls to family can be later. If an answer takes long, the page says so. "Make it firmer" really changes the message, without insults or new facts. "Check my email", "when should I get up" or "add milk to my list" is done at once on every page, and is not planned as a task any more. For "open Chrome" the app says that it can't | `everyday.py`, `app.py`, `fixer.py`, `style.css`, `local/streamlit.py`, `local/page.html` |
-| next | 29 Dec | A walk through the Windows app: the settings have a Back button instead of a switch to practice mode, a normal Gmail password is stopped before it is saved, and Catch me up shows where to connect mail. "At 6 pm" is a reminder for today, and not for every day. The lines on the pages follow the coach's language. The Android trial on GitHub starts over if a part of Google stopped | `local/setup.html`, `app.py`, `everyday.py`, `style.css`, `android/try_it.py` |
+| `3563153` | 29 Dec | A walk through the Windows app: the settings have a Back button instead of a switch to practice mode, a normal Gmail password is stopped before it is saved, and Catch me up shows where to connect mail. "At 6 pm" is a reminder for today, and not for every day. The lines on the pages follow the coach's language. The Android trial on GitHub starts over if a part of Google stopped | `local/setup.html`, `app.py`, `everyday.py`, `style.css`, `android/try_it.py` |
+| next | 29 Dec | Four pages in the sidebar, and the rest under More. Every page does what they ask, also if it belongs to another page. Any yes sets a reminder, in any language: it is in My day, comes back if it repeats, and the Windows app shows a notification while it is open. Everything that it makes is written three times at once, and the best one is kept. It writes whole speeches. No daily limit any more, unless `DAILY_LIMIT` is set |
 
 Things to know before going back:
 
@@ -127,8 +128,8 @@ number once it is committed, so write "next" and fill in the number afterwards.
 2. On https://share.streamlit.io, create an app from this repo: branch `main`, file `app.py`.
 3. In its Secrets box, set `SARVAM_API_KEY`, `MOCK = "1"` and `TIMER_SECONDS = "300"`.
 4. Check the link, including that a refresh keeps your fuel.
-5. Set `MOCK = "0"` for real replies. Every visitor then spends the team's credits, up to about
-   100 rupees a day in total. Set `DAILY_LIMIT` in the Secrets box to change that, then reboot.
+5. Set `MOCK = "0"` for real replies. Every visitor then spends the team's credits. Set
+   `DAILY_LIMIT` in the Secrets box if you want at most that many rupees a day, then reboot.
 
 An online restart can still wipe saved history, and today's count of what was spent.
 

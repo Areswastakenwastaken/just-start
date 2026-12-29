@@ -1,12 +1,12 @@
-"""Counts roughly what Sarvam costs each day, for all visitors together. When the limit is
-reached, the app switches to practice mode until midnight, so nobody can use up the credits."""
+"""Counts roughly what Sarvam costs each day, for all visitors together. There is no limit, unless you set DAILY_LIMIT.
+Then the app switches to practice mode until midnight when it is reached, so nobody can use up the credits."""
 import json
 import os
 import threading
 
 from store import FOLDER, now
 
-LIMIT = float(os.getenv("DAILY_LIMIT") or 100)  # in rupees
+LIMIT = float(os.getenv("DAILY_LIMIT") or "inf")  # in rupees
 FILE = FOLDER / "spending.json"  # only an amount, and nothing about anyone
 LOCK = threading.RLock()  # visitors share this file, so only one may change it at a time
 

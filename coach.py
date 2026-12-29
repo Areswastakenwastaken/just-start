@@ -146,6 +146,30 @@ def pick(instructions, text, options, sure=0.8):
     return answers and answers[0]
 
 
+def best_of(wish, write, is_good=None, count=3):
+    """Write it a few times at once, and keep the best one. It costs three times as much, but hardly more time. Thinking
+    longer took 20 seconds and more, and made most things no better. is_good says how good one is, from 0 to 1."""
+    def one(_):
+        try:
+            return write()
+        except Exception as error:  # the others may still arrive
+            return error
+    with ThreadPoolExecutor(count) as pool:
+        tries = list(pool.map(one, range(count)))
+        drafts = [text for text in tries if isinstance(text, str) and text.strip()]
+        if not drafts:
+            raise next((text for text in tries if isinstance(text, Exception)), ValueError("It wrote nothing"))
+        marks = list(pool.map(is_good, drafts)) if is_good else [1] * len(drafts)
+    good = [text for text, mark in zip(drafts, marks) if mark >= 0.5] or [drafts[marks.index(max(marks))]]
+    if len(good) == 1:
+        return good[0]
+    best = pick("An assistant wrote a few versions of the same thing. Which one could this person use just as it is? It is "
+                "concrete and complete, sounds natural, says nothing twice, and makes up nothing about them.",
+                f"They need: {wish[:1500]}\n\n" + "\n\n".join(f"Version {n}:\n{text[:2000]}" for n, text in enumerate(good, 1)),
+                {f"v{n}": f"Version {n}" for n in range(1, len(good) + 1)}, sure=0)
+    return next((text for n, text in enumerate(good, 1) if best == f"v{n}"), good[0])
+
+
 def pick_each(questions, text, options, sure=0.8, chance_of=None):
     """Ask Prism several questions about the same text in one go. Returns a list of answers, or None
     if it fails. With chance_of, it returns how likely that one option is for each question."""

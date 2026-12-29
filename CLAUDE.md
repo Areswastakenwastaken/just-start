@@ -118,6 +118,16 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    `app.py` does it on every page. What the app can't do, such as opening Chrome, it says honestly. When you test, never load the owner's mail or
    other keys: only `SARVAM_API_KEY`. (built)
 
+30. Nobody has to look for the right page: `belongs_elsewhere` in `everyday.py` sees if they ask for something that the open page is not
+   for, and then it is done like on the first page. So the sidebar shows only four pages, and the others fold away under More. (built)
+
+31. Anything that sounds like a yes sets a reminder (`is_it_right` in `everyday.py`), but "yes, but at 8" is a change. It goes into My day with
+   `often` and `first`, and comes back if it repeats. The Android app rings by itself. The Windows app rings only while it is open (`ring` in
+   `local/desktop.py`), and the website can't, so always say honestly who will remind them. (built)
+
+32. Quality comes before credits. What the app makes, and every new message, is written three times at once, and the best one is kept
+   (`best_of` in `coach.py`). Thinking longer took 20 to 50 seconds and hardly helped, so don't use it where someone waits. (built)
+
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
 ## Files
@@ -153,8 +163,8 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `safe.py`: locks the keys and everything we save, with the Windows account of the user. Keys that someone writes into
   the `.env` of the `Unstuck` folder are moved into the locked `keys.json` by itself. To look into a locked file:
   `python safe.py history.json`. Always save with `store.write`, never with `write_text`
-- `budget.py`: counts what Sarvam costs each day in `spending.json` in that folder. After `DAILY_LIMIT` rupees (100
-  unless set) everyone gets practice mode until midnight. Every new paid call must add its cost here
+- `budget.py`: counts what Sarvam costs each day in `spending.json` in that folder. There is no limit, unless `DAILY_LIMIT` is set: after that
+  many rupees everyone gets practice mode until midnight. Every new paid call must add its cost here
 - `rocket.py`: the stages of the star's life. The name is from an older version
 - `style.css`: makes the sky fill the window. The coach's words float in the middle, with a slim box for typing and
   a few small buttons below. Every page is opened from the sidebar (`side_menu` in `app.py`), which folds into icons,

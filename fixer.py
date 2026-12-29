@@ -12,6 +12,7 @@ from difflib import get_close_matches
 import budget
 import coach
 import everyday
+import subs
 from store import now
 from voice import MOCK
 
@@ -588,11 +589,44 @@ def about_time(said):
         "text": "The text or the task itself: what it says, how long it is, its tone, its language, or a fact in it"}, sure=0.7) == "time"
 
 
+def as_part(when, repeat, what):
+    """A reminder that they agreed to, as a part of their day. We never move it, because they chose the time."""
+    name = uuid.uuid4().hex
+    return {"id": name, "group": name, "what": what, "kind": "do", "minutes": 5, "start": when.isoformat(), "by": None,
+            "exact": True, "late": False, "moved": 0, "starter": "", "about": "", "often": repeat,
+            "first": when.isoformat()}
+
+
+def next_time(part, today=None):
+    """The same reminder on its next day, or None if it was only for once."""
+    if part.get("often", "once") == "once":
+        return None
+    # Counted from the first day, so that the 31st stays the 31st, and "later today" doesn't change tomorrow
+    first, last = datetime.fromisoformat(part["first"]), max(datetime.fromisoformat(part["start"]), today or now())
+    if part["often"] == "daily":
+        start = first + timedelta(days=(last.date() - first.date()).days + 1)
+    else:
+        start = subs.after(first, part["often"], last + timedelta(days=1))
+    return {**part, "start": start.isoformat(), "exact": True, "late": False}
+
+
+def coming(schedule, most=7):
+    """For the notifications: a reminder that repeats is there several times, so it also rings if nobody opens the app."""
+    result = []
+    for part in schedule:
+        for _ in range(most if part.get("often", "once") != "once" else 1):
+            result.append(part)
+            part = next_time(part, datetime.fromisoformat(part["start"]))
+    return sorted(result, key=lambda part: part["start"])
+
+
 def move_missed(schedule, today=None):
     """What was not done in time gets a new time, without a fuss. If it has moved three times it was
     probably too big, so it gets shorter. Returns (schedule, what was moved)."""
     today = today or now()
     ends = lambda part: datetime.fromisoformat(part["start"]) + timedelta(minutes=part["minutes"])
+    schedule = [next_time(part, today) if part.get("often", "once") != "once" and ends(part).date() < today.date() else part
+                for part in schedule]
     missed = [part for part in schedule if ends(part) < today and not part["exact"]]
     # An appointment can't be moved by us. It stays until the end of its day
     rest = [part for part in schedule if ends(part) >= today
@@ -616,7 +650,6 @@ SPOKEN = ("Write exactly what I say at that moment, word for word, 50 to 100 wor
           "end warmly. Never mention that I have to say this, promised it, am nervous or don't know what to say, because "
           "they mustn't know that. No advice to me. For a fact about me that you don't know, such as my name or what I "
           "studied, write ___. Write only my words.")
-MANY = "Many people listen, and I greet them all first."
 ONE = ("Only the person that this is about listens, such as my boss, my parents, my partner or the interviewer. I start with Hello, "
        "and always say you to them, never everyone, he or she.")
 def within(budget_lines, said):
@@ -628,13 +661,21 @@ def within(budget_lines, said):
     return "\n".join(lines)
 
 
+SPEECH = ("Write the whole speech, word for word, the way I say it aloud. Many people listen, and I greet them first. It has 120 to 180 words "
+          "in four or five short paragraphs, with no headings. It says something true about such a day or such a person, has one place "
+          "for my own story, written as ___ and in brackets what kind of story fits there, and ends with a wish. Simple words, short "
+          "sentences, and nothing that everyone says. The day of the speech is now. It never says that I promised it, have to do it or "
+          "am nervous, how long I know someone, or what they did for me.")
 # What the finished thing looks like. The first one that fits counts
 SHAPES = {
-    r"outline|slide|presentation|deck|agenda": "Write five to seven lines about the subject itself, one for each slide or part: its name, a "
-        "colon, and in at most eight words what it says, all on one line, such as Our best month: what we did differently in May.",
+    r"outline|slide|presentation|deck|agenda": "Write five to eight lines, one for each slide or part, in the order that they come: "
+        "a short name, a colon, and one or two full sentences, all on one line. They are the words that I can really say or show there, "
+        "about the subject itself, and never what I am going to do or that I have to do this. The names say what each part is about, are "
+        "all different, and have no numbers.",
     r"budget": "Write at most seven lines, each with one thing, a colon and its amount in rupees, all on one line, with what I need most first. "
         "Together they are not more than what I have.",
-    r"list|pack|checklist|shopping|ideas|questions": "Write six to ten short lines, one thing on each line.",
+    r"list|pack|checklist|shopping|ideas|questions": "Write eight to twelve short lines and then stop, one thing on each line, the most important first, with how many or "
+        "which kind where that helps. Only name the thing, without a word such as pack, take or buy. Think of what people forget too.",
     r"plan|schedule|routine|menu|week": "Write one line for each day or step: which one it is, a colon, and exactly what to do. Make the "
         "first ones easy.",
     r"": "It has at most eight short lines."}
@@ -673,10 +714,12 @@ def do_it(part, reference="", so_far="", wish="", language=None, facts=""):
                 "The journey: What was hard about it?\nThe day itself: What happened, step by step?\n"
                 "Afterwards: What changed because of it?\nMy view: Was it worth it?\n\n"
                 "Never ask about the task, such as when it is due or what I have done.")
-    elif (TO_MANY.search(what) or TO_ONE.search(what)) and not re.search(r"(?i)outline|slide|presentation|\blist", what):
-        said = SPOKEN.format(who=MANY if TO_MANY.search(what) else ONE)
+    elif TO_ONE.search(what) and not TO_MANY.search(what) and not re.search(r"(?i)outline|slide|presentation|\blist", what):
+        said = SPOKEN.format(who=ONE)
     else:
         shape = next(shape for word, shape in SHAPES.items() if re.search(word, what.lower()))
+        if TO_MANY.search(what) and not re.search(r"(?i)slide|presentation|\blist", what):
+            shape = SPEECH  # also for "outline the toast", because the whole speech helps more than an outline
         said = (f"Do this for me now, and give me the finished thing, ready to use. {shape} Fill it with your own good ideas that "
                 "fit me, so that it is useful right away. Stop when it is complete, with no tips or notes after it. But never "
                 "make up a fact about me, such as my job, my past, a name or something that happened. If it can't do without "
@@ -692,12 +735,13 @@ def do_it(part, reference="", so_far="", wish="", language=None, facts=""):
         request += f"\nWhat you know about me. Leave it out unless it changes this part:\n{facts}"
     if so_far:
         request += f"\n\nWhat you made so far:\n{so_far}\n\nWhat I want now: {wish}\nWrite the whole thing again."
-    made = everyday.ask(said, request, reference, max_words=170, language=language)
+    made = coach.best_of(request, lambda: everyday.ask(said, request, reference, max_words=260, language=language),
+                         lambda text: how_right(text, request))
     chance = how_right(made, request)
     if chance < 0.5:
         print("It gave advice, made something up or left it empty, so asking again")
         again = if_possible(lambda: everyday.ask(said + " Your last try was advice, was mostly empty, or said something about me that I "
-                             "never told you.", request, reference, max_words=170, language=language))
+                             "never told you.", request, reference, max_words=260, language=language))
         made = again if again and how_right(again, request) > chance else made
     made = re.sub(r"(?im)^heading \w+:?\s*\n?", "", made.replace("**", ""))
     made = re.sub(r"(?im)^\W*(note\b|<|here is|here's|you need to|fill in|(use|leave|keep) .{0,12}gap).{0,90}$\n?", "", made)
@@ -706,6 +750,8 @@ def do_it(part, reference="", so_far="", wish="", language=None, facts=""):
     made = re.sub(r"\n\s*\n", "\n" if school or kind == "call" or made.count("\n\n") > 4 else "\n\n", made)
     made = re.sub(r"(?im)^\W*(gaps?|note|extras?|_+)\b[^\n]{0,12}_{2,}.*$\n?|^\W*gap\W*_*\W*$\n?", "", made)
     made = re.sub(r"(?m)^([^:\n]+:[^:\n]*\S):[ \t]*$", r"\1", made)  # "Day 1: buy a card:" needs only the first one
+    if re.search(r"(?i)\blist|pack", what):
+        made = re.sub(r"(?m)^\W*_{2,}\W*$\n?", "", made)  # nobody needs an empty line in a list
     if "budget" in what.lower():
         made = within(made, problem)
     # Two gaps in a row are enough

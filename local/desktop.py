@@ -128,6 +128,44 @@ def like_an_app(window, address):
             page.ContextMenuRequested += right_click
 
     window.native.webview.CoreWebView2InitializationCompleted += ready
+    try:
+        ring(window)
+    except Exception as error:  # then the app still works, and says that a calendar is needed
+        print("No notifications:", error)
+        sys.modules["connect"].can_ring = False
+
+
+def ring(window):
+    """Shows a notification when a reminder is due, also while the window is minimised. It needs the small icon next to
+    the clock, because Windows doesn't show notifications from a program that it doesn't know."""
+    from datetime import datetime
+    from System.Drawing import Icon
+    from System.Windows.Forms import NotifyIcon, Timer, ToolTipIcon
+    import connect
+    connect.can_ring = True
+    icon, timer, looked = NotifyIcon(), Timer(), [datetime.now()]
+    icon.Icon, icon.Text = Icon(str(HERE / "icon.ico")), "Unstuck"
+
+    def to_front(*_):
+        screen, handle = ctypes.windll.user32, window.native.Handle.ToInt32()
+        if screen.IsIconic(handle):
+            screen.ShowWindow(handle, 9)
+        screen.SetForegroundWindow(handle)
+
+    def look(*_):
+        before, looked[0] = looked[0], datetime.now()
+        due = [what for when, what in list(connect.to_ring) if before < when <= looked[0]]
+        if due:
+            icon.Visible = True
+            title = due[0] if len(due) == 1 else f"{len(due)} things: {', '.join(due)}"
+            icon.ShowBalloonTip(20000, title[:60], "It's time. Click to open Unstuck.", getattr(ToolTipIcon, "None"))
+    icon.Click += to_front
+    icon.BalloonTipClicked += to_front
+    timer.Interval = 5000
+    timer.Tick += look
+    timer.Start()
+    window.events.closing += lambda: setattr(icon, "Visible", False)
+    window.bell_icon = icon, timer  # or Python throws them away
 
 
 def browser_window(address, folder):

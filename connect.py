@@ -50,8 +50,14 @@ def read_phone(days=DAYS_OF_MAIL, most=40):
     return sorted(found, key=lambda one: one["when"], reverse=True)
 
 
+to_ring = []  # (when, what) for the Windows app, see ring() in local/desktop.py
+can_ring = False  # True in the Windows app
+
+
 def set_reminders(schedule):
-    """In the Android app every part of the schedule becomes a real reminder on the phone."""
+    """In the Android app every part of the schedule becomes a real reminder on the phone. The Windows app shows them
+    while it is open."""
+    to_ring[:] = [(datetime.fromisoformat(part["start"]).replace(tzinfo=None), part["what"]) for part in schedule]
     if phone_access:
         phone_access.remind([(int(datetime.fromisoformat(part["start"]).replace(tzinfo=INDIA).timestamp() * 1000),
                               part["what"]) for part in schedule[:60]])

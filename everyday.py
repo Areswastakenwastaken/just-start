@@ -179,6 +179,37 @@ def which_page(text):
     return None if page == "else" or wrong else page
 
 
+# What each page is for. Anything else that they say there is done all the same, see belongs_elsewhere()
+PAGE_IS_FOR = {
+    "message": "writing one message, mail or reply: who gets it, what it says, and changes to it",
+    "explain": "explaining a bill, letter or message whose words they paste, a word or any topic, and questions about it",
+    "todo": "their to-do list: adding things to do or to buy, also several at once, and saying what is done",
+    "remind": "reminders: a thing to remember, with or without its day or time, and changes to it",
+    "cook": "finding a meal: the food that they have, what they can't eat, how much time they have, and changes to the meal",
+    "alarm": "when to get up: when they fall asleep, a time such as 1 am, how long they need to get ready, and their sleep",
+    "goals": "their big goals: something that they want to reach, learn or become",
+    "subs": "subscriptions and payments that come back: names, prices and days, and cancelling one",
+    "about": "facts about themselves: their work, studies, family, habits, likes and free hours",
+    "catch": "looking at mail and messages: a pasted message or chat, or the wish to check them"}
+
+
+def belongs_elsewhere(page, said):
+    """True if they ask for something that this page is not for, such as "explain UPI" on the page for reminders. Nobody
+    should have to look for the right page first."""
+    if page not in PAGE_IS_FOR or len(said.split()) > 60 or said == PHOTO_ONLY:  # a long text is a paper or a message
+        return False
+    if MOCK or budget.used_up():
+        clear = said.lower().startswith(("remind me", "write a", "explain "))
+        return clear and which_kind(said) not in (page, None)
+    return coach.pick("Someone uses one page of an assistant. Does what they say belong on this page?",
+                      f"This page is for {PAGE_IS_FOR[page]}.\nThey say: {said}", {
+        "here": "Yes: it fits what this page is for, answers its question, or changes or asks about what is on it. A short "
+                "answer such as yes, a number, a name or a time fits too",
+        "other": "No: it is clearly a wish for something else, such as writing a message, explaining a topic, a reminder, a "
+                 "meal, an alarm, checking mail or planning a task, that this page is not for"},
+        sure={"other": 0.8, "here": 0}) == "other"
+
+
 def asked_for(text):
     """The same, on the first page. There most people name a task that they are avoiding, and that
     is for the coach. This finds only clear requests, such as "remind me to pay the rent"."""
@@ -402,7 +433,9 @@ def write_message(request, file="", before="", grumble=False):
         "else the same language and letters that I used. Reply with only the message.")
     if not file and not before and (grumble or is_grumble(request)):
         request = who_and_what(request, language)
-    message = ask(said, request, file, before, language=language)
+    message = ask(said, request, file, before, language=language) if before else coach.best_of(
+        request, lambda: ask(said, request, file, language=language),
+        lambda text: 0 if adds_something(request, file, "", text) else 1)
     if adds_something(request, file, before, message):
         print("The message said something that they didn't, so asking again")
         if not file and not before and not request.startswith("To "):
@@ -427,6 +460,22 @@ def next_wish(said, message):
         "done": "It is sent or finished, or they thank for it",
         "new": "Something that has nothing to do with this message: a reminder, a message to someone else, another task "
                "or another problem"}, sure={"change": 0, "done": 0.7, "new": 0.7}) or "change"
+
+
+def is_it_right(said, reminders):
+    """We asked "Is that right?" about a reminder. Anything that sounds like a yes is one, in any language. Returns "yes",
+    "no" or "change". Something else, such as another reminder, never gets here: see belongs_elsewhere()."""
+    if MOCK or budget.used_up():
+        first = said.lower().strip(" .!")
+        return "yes" if first in ("yes", "ok", "yep", "sounds good") else "no" if first in ("no", "cancel") else "change"
+    return coach.pick("An assistant repeated a reminder and asked if it is right. What does the person answer?",
+                      f"The reminder:\n{reminders[:800]}\n\nThe person says: {said[:500]}", {
+        "yes": "They agree, in any words or language, such as yes, ok, haan, sari, perfect, do it, set it, thanks. They "
+               "correct nothing. Saying the same day or time again is agreeing too",
+        "change": "Something should be different, such as another day, time or thing, also after a yes: yes but at 8. Or they "
+                  "only say that it is wrong, or ask something",
+        "no": "They don't want this reminder any more, in any language: cancel, forget it, leave it, rehne do, vendam"},
+        sure={"yes": 0.6 if "?" not in said else 0.95, "no": 0.7, "change": 0}) or "change"
 
 
 def adds_something(request, file, before, message):

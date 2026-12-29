@@ -104,7 +104,7 @@ yours alone: it can read them, keeps everything on your own device, and on Andro
 | Reminders | calendar file | calendar file | **on your phone, by itself** |
 | My alarm | calendar | calendar | **opens your phone's clock** |
 | Your plans and history are kept | in your browser | locked on your PC | on your phone |
-| Real replies | shared by all visitors, up to a daily limit | with your own key | with your own key |
+| Real replies | shared by all visitors | with your own key | with your own key |
 
 ### 1. Install it
 
@@ -187,8 +187,8 @@ streamlit run app.py --server.address localhost
 **No key yet?** Set `MOCK=1` in `.env` to try every screen for free with ready-made replies.
 Restart the app whenever you change `.env`.
 
-**Worried about credits?** After about ₹100 of real use in one day, the app switches to practice mode
-until midnight. Change `DAILY_LIMIT` in `.env` to set your own limit.
+**Worried about credits?** Set `DAILY_LIMIT=100` in `.env`. After about ₹100 of real use in one day, the app then
+switches to practice mode until midnight. Without it, there is no limit.
 
 ## How it works
 
