@@ -150,6 +150,30 @@ def shorten(recording):
     return shorter.getvalue()
 
 
+QUIET = 0.25  # seconds before each reply. Headphones need a moment to wake up, and swallowed the first word
+
+
+def with_quiet(wav_bytes):
+    """Put a moment of quiet before the voice. Returns (the sound, does it begin in the middle of a word). Sarvam sometimes
+    cuts off the start of the first word: 3 of 62 clips were loud within the first 10 milliseconds."""
+    try:
+        with wave.open(io.BytesIO(wav_bytes)) as clip:
+            shape, frames = clip.getparams(), clip.readframes(clip.getnframes())
+        if shape.sampwidth != 2 or not frames:
+            return wav_bytes, False
+        sound = array("h", frames)
+        size = max(1, shape.framerate // 100) * shape.nchannels  # 10 milliseconds
+        loud = [sum(map(abs, sound[at:at + size])) / size for at in range(0, len(sound), size)]
+        cut_off = loud[0] > 0.2 * sorted(loud)[int(len(loud) * 0.9)] > 0
+        file = io.BytesIO()
+        with wave.open(file, "wb") as clip:
+            clip.setparams(shape)
+            clip.writeframes(bytes(int(QUIET * shape.framerate) * shape.nchannels * 2) + frames)
+        return file.getvalue(), cut_off
+    except (wave.Error, EOFError, ValueError):  # another kind of sound file: play it as it is
+        return wav_bytes, False
+
+
 def speak(text, language, own_voice=None):
     """Text in, WAV bytes out. Returns None if there is nothing to play. own_voice is a
     recording of the user, and then the coach sounds like them."""
@@ -165,17 +189,22 @@ def speak(text, language, own_voice=None):
                 output_audio_codec="wav",
             ))
             budget.add(len(text[:1000]) * budget.OWN_VOICE)
-            return base64.b64decode(result.audio_b64)
+            return with_quiet(base64.b64decode(result.audio_b64))[0]
         except Exception as error:
             print("Their own voice failed, using the normal one:", error)
-    result = patiently(lambda: get_client().text_to_speech.convert(
-        text=text[:2500],
-        language_code=language,
-        model="bulbul:v3",
-        speaker="shubh",  # TODO: try other voices
-    ))
-    budget.add(len(text[:2500]) * budget.SPEAK)
-    return base64.b64decode(result.audios[0])
+    for _ in range(3 if len(text) < 300 else 1):  # if a word is cut off, ask again. A long text would take too long
+        result = patiently(lambda: get_client().text_to_speech.convert(
+            text=text[:2500],
+            language_code=language,
+            model="bulbul:v3",
+            speaker="shubh",  # TODO: try other voices
+        ))
+        budget.add(len(text[:2500]) * budget.SPEAK)
+        sound, cut_off = with_quiet(base64.b64decode(result.audios[0]))
+        if not cut_off:
+            break
+        print("The first word was cut off, so asking for it again")
+    return sound
 
 
 def translate(text, language_name):

@@ -205,6 +205,8 @@ and say so if another file has to change.
   describe what you want, and don't put example facts in. It is good at filling in numbered lines.
 - With a language set, it also translates words that our code has to read, such as monthly, Friday or NEW.
   Use signs or numbers for those, and `everyday.english_day` for days. Test helpers with the language set.
+- Bulbul sometimes cuts off the start of the first word, and gives almost no quiet before it. `with_quiet` in `voice.py` adds a quarter of a
+  second, and asks again if the sound begins in the middle of a word. It reads ₹2.5L as "rupees L" and Rs. 1846.50 as "point five rupees".
 - Prism: `client.decisions.create`, model `sarvam-prism`. One request can hold several questions. A `choice` question matches
   a new excuse to past ones. It counts as a repeat only at 80% probability or more.
   Prism also judges the check-in answer, tells struggling from excuses and spots changes
