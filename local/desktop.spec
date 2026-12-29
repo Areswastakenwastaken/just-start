@@ -9,7 +9,7 @@ from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, 
 
 top = Path(SPECPATH).parent
 one_file = os.environ.get("ONE_FILE") == "1"
-ours = ["about_you", "alarm", "apps", "budget", "coach", "connect", "everyday", "eyes", "fixer", "goals", "inbox", "phone", "reader", "rocket", "safe", "store", "subs", "talk", "voice"]
+ours = ["about_you", "alarm", "apps", "budget", "coach", "connect", "everyday", "eyes", "fixer", "goals", "inbox", "pdf", "phone", "reader", "rocket", "safe", "store", "subs", "talk", "voice"]
 files = [(str(top / name), ".") for name in ("app.py", "style.css", "trip.html", "icon.png")]
 files += [(str(top / "local" / name), ".") for name in ("page.html", "setup.html", "icons.woff2", "icon.ico")]
 files += [(str(font), "static") for font in (top / "static").glob("*.ttf")]

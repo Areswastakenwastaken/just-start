@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 import streamlit as st
 
+import pdf
+
 # With these, a phone offers its camera, its photos and its files
 TYPES = "image/*,.pdf,.docx,.txt"
 TABLES = "image/*,.csv,.xlsx,.xls,.txt"  # bank statements
@@ -85,7 +87,7 @@ export default function({ parentElement, data }) {
 }
 """
 
-# The browser itself makes the PDF, because it can write every Indian script. We put a white page next to the app, and
+# For Indian scripts the browser itself makes the PDF, because it can write all of them. We put a white page next to the app, and
 # style.css says that only this page is printed. In the window that opens, they choose "Save as PDF"
 PDF_JS = """
 export default function({ parentElement, data }) {
@@ -147,7 +149,14 @@ def send_buttons(key, box="", text="", email=False, short=False):
 
 
 def pdf_button(title, text, note):
-    """Turns a long answer into a PDF. A line that starts with # is a heading, and one with - belongs to a list."""
+    """Turns a long answer into a PDF that they can download. A line that starts with # is a heading, and one with - belongs
+    to a list. Our own PDF has only Western letters, so for Hindi and the others the browser prints it."""
+    file = pdf.make(title, text, note)
+    if file:
+        with st.container(key="get_pdf"):
+            st.download_button("Download PDF", file, pdf.file_name(title), "application/pdf", icon=":material/picture_as_pdf:",
+                               on_click="ignore", width="stretch")
+        return
     paper(key="pdf", data={"title": title, "text": text, "note": note})
 
 

@@ -17,7 +17,7 @@ const form = document.querySelector("form"), send = async more => { await fetch(
 const APPS = [
   ["Gmail", "Switch on 2-Step Verification in your Google Account, then make an app password. Not every college or work account allows it.", "https://myaccount.google.com/apppasswords", { GMAIL_ADDRESS: "Gmail address", GMAIL_APP_PASSWORD: "App password" }],
   ["Yahoo, iCloud and other mail", "Zoho, Fastmail, AOL, GMX, Yandex and a second Gmail work too. Make an app password in the security settings of that account. Outlook mail doesn't allow this.", "", { MAIL_ADDRESS: "Mail address", MAIL_APP_PASSWORD: "App password" }],
-  ["Calendars and coursework", "Google, Outlook, iCloud, Moodle, Canvas and Todoist can each give you a private calendar link (iCal). Look in their calendar settings for a secret address, a feed, publish or export. For more than one, put a space between them.", "", { CALENDAR_LINK: "Calendar links" }],
+  ["Google Calendar and other calendars", "1. Open the page below on a computer. The Google Calendar app on a phone doesn't have this.\n2. On the left, under Settings for my calendars, click the name of your calendar.\n3. Scroll down to Integrate calendar, and copy the Secret address in iCal format. It ends with basic.ics.\n4. Paste it here, and press Save and start.\nIs there no secret address? Then your college or office doesn't allow it, so use a personal Google account. Outlook, iCloud, Moodle, Canvas and Todoist have a private calendar link (iCal) too. For more than one, put a space between them.", "https://calendar.google.com/calendar/u/0/r/settings", { CALENDAR_LINK: "Secret address in iCal format" }],
   ["GitHub", "Make a fine-grained token. Give it only Read-only for Issues and Pull requests.", "https://github.com/settings/personal-access-tokens/new", { GITHUB_TOKEN: "Token (github_pat_...)" }],
   ["GitLab", "Make a token and tick only read_api.", "https://gitlab.com/-/user_settings/personal_access_tokens", { GITLAB_TOKEN: "Token (glpat-...)" }],
   ["Trello", "Make a Power-Up to get an API key and paste it here. Then a link to get your token appears.", "https://trello.com/apps/admin", { TRELLO_KEY: "API key", TRELLO_TOKEN: "Token" }],
@@ -28,7 +28,7 @@ const APPS = [
 const HAVE = /*HAVE*/[], add = (home, tag, more) => home.appendChild(Object.assign(document.createElement(tag), more));
 for (const [name, how, link, boxes] of APPS) {
   const card = add(document.querySelector("#apps"), "details", {}), title = add(card, "summary", { textContent: name }), inside = add(card, "div", {}), names = Object.keys(boxes);
-  add(inside, "p", { textContent: how });
+  for (const line of how.split("\n")) add(inside, "p", { textContent: line });
   if (link) add(inside, "a", { href: link, target: "_blank", rel: "noreferrer", textContent: "Open that page" });
   for (const box of names) add(inside, "input", { name: box, type: box.endsWith("ADDRESS") ? "email" : "password", autocomplete: "off", placeholder: boxes[box] });
   if (names.every(box => HAVE.includes(box))) {
@@ -40,14 +40,18 @@ if (HAVE.includes("SARVAM_API_KEY")) document.querySelector("[name=SARVAM_API_KE
 const key = document.querySelector("[name=TRELLO_KEY]"), token = add(key.parentElement, "a", { target: "_blank", rel: "noreferrer", textContent: "Get your token (it can only read)", hidden: true });
 key.after(token);
 key.oninput = () => { token.hidden = !/^\w{20,}$/.test(key.value.trim()); token.href = `https://trello.com/1/authorize?name=Unstuck&expiration=never&scope=read&response_type=token&key=${encodeURIComponent(key.value.trim())}`; };
-const problem = document.querySelector("#problem"), pass = form.elements.GMAIL_APP_PASSWORD, address = form.elements.GMAIL_ADDRESS;
+const problem = document.querySelector("#problem"), pass = form.elements.GMAIL_APP_PASSWORD, address = form.elements.GMAIL_ADDRESS, calendar = form.elements.CALENDAR_LINK;
+// Google has four addresses next to each other, and only the secret one works
+const wrongLink = link => !/^(https|webcal):\/\/\S+\.\S+/i.test(link) ? "That isn't a calendar link. It starts with https:// and you copy it from the settings of your calendar. Nothing was saved."
+  : /calendar\.google\.com/i.test(link) && !/\/ical\/.+\/private-[^/]+\/.+\.ics/i.test(link) ? "That is another Google address. Copy the one called Secret address in iCal format: it has the word private in it, and ends with basic.ics. Nothing was saved." : "";
 form.onsubmit = event => {
   event.preventDefault();
   // Google refuses the normal password, so don't even save it. App passwords always have 16 letters
   const wrong = pass.value.trim() && !/^[a-z]{16}$/i.test(pass.value.replace(/\s/g, "")) ? "That looks like your normal password, and Gmail doesn't accept it here. Make an app password: 16 letters, only for Unstuck. Nothing was saved."
-    : pass.value.trim() && !address.value.trim() && !HAVE.includes("GMAIL_ADDRESS") ? "Please add your Gmail address too." : "";
-  problem.textContent = wrong; problem.hidden = !wrong;
-  if (wrong) { pass.closest("details").open = true; document.querySelector("#apps").closest("details").open = true; pass.focus(); problem.scrollIntoView({ block: "center" }); return; }
+    : pass.value.trim() && !address.value.trim() && !HAVE.includes("GMAIL_ADDRESS") ? "Please add your Gmail address too." : "",
+    badLink = wrong ? "" : calendar.value.trim().split(/\s+/).filter(Boolean).map(wrongLink).find(Boolean) ?? "", box = badLink ? calendar : pass;
+  problem.textContent = wrong || badLink; problem.hidden = !(wrong || badLink);
+  if (wrong || badLink) { box.closest("details").open = true; document.querySelector("#apps").closest("details").open = true; box.focus(); problem.scrollIntoView({ block: "center" }); return; }
   send({});
 };
 // Someone who only looked at the settings can go back. With a key, practice mode would hide their real plans

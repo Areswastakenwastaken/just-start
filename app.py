@@ -190,6 +190,8 @@ def read_answer(sent):
         st.warning("I can't help with something that could hurt someone. "
                    "Tell me about something else.")
         return None
+    if text and "reference" not in s and change_planned(text):
+        next_page()
     page = s.get("kind") if s.stage == "everyday" else s.stage
     if text and "reference" not in s and everyday.belongs_elsewhere(page, text):  # do it anyway, like on the first page
         forget_task()
@@ -346,12 +348,17 @@ def show_line(text, note="", always=True, headings=False):
     more = ""
     for part in map(escape, rest):
         if part.startswith("# "):
-            more += f'<p class="more head"><b>{part[2:]}</b></p>'
+            more += f'<p class="more head"><b>{part[2:].replace("**", "")}</b></p>'
             continue
-        part = re.sub("^- ", "• ", part)
-        if headings:
+        if headings and "**" not in part and not part.startswith("- "):
             part = re.sub(r"^([^:]{2,40}): ", r"<b>\1</b> ", part)
-        more += f'<p class="more">{part}</p>'
+        part = re.sub(r"\*\*(.+?)\*\*", r'<b class="key">\1</b>', part).replace("**", "")
+        item = re.match(r"(-|\d{1,2}[.)]) +", part)  # a list: its dot or number stands in front of the words
+        if item:
+            sign = "•" if item[1] == "-" else item[1]
+            more += f'<p class="more item"><i>{sign}</i>{part[item.end():]}</p>'
+        else:
+            more += f'<p class="more">{part}</p>'
     size = "long" if len(text) > 150 or headings else "short"
     if always or len(text) > 450:
         size += " always"
@@ -561,7 +568,7 @@ def finish(finished, points=store.FINISH_POINTS):
 
 def forget_task():
     for key in list(s.keys()):
-        if key not in ("coach_language", "visitor", "saved", "my_voice", "language", "looked", "more"):  # keep for the next task
+        if key not in ("coach_language", "visitor", "saved", "my_voice", "language", "looked", "more", "last_reminder", "deleted"):  # keep for the next task
             del s[key]
 
 
@@ -785,7 +792,7 @@ def set_reminder():
     reward = reward_chore(everyday.KINDS["remind"][0])
     store.change_todos(remove=[s.get("from_list")])
     forget_task()
-    s.stage, s.reward = "day", reward
+    s.stage, s.reward, s.last_reminder = "day", reward, new[0]["id"] if len(new) == 1 else None
     if connect.has_phone():
         say_ready("It's set. Your phone will remind you.")
     elif connect.can_ring:
@@ -793,6 +800,62 @@ def set_reminder():
         s.note = "Will it be closed then? Add it to your calendar with the button below"
     else:
         say_ready("It's on your day. Add it to your calendar too, so that it can remind you.")
+
+
+UNDO = re.compile(r"(?i)^\W*(undo|bring (it|them|that) back|put (it|them) back|wapas laao)\b")
+
+
+def change_planned(said):
+    """They say "make it 8" or "delete the water reminder" about something that is set or planned already, on any page.
+    Returns True if that was it. Without this it became a second reminder."""
+    if s.stage not in ("task", "day", "everyday", "alarm", "goals", "about", "catch") or s.get("result"):
+        return False  # with a text in front of them, "make it shorter" is about that
+    parts = store.load_schedule()
+    if s.get("deleted") and UNDO.search(said):
+        there = {part["id"] for part in parts}
+        store.save_schedule(sorted(parts + [part for part in s.deleted if part["id"] not in there], key=lambda part: part["start"]))
+        forget_task()
+        s.stage, s.deleted = "day", None
+        say_ready("It's back.")
+        return True
+    if not parts:
+        return False
+    last = next((number for number, part in enumerate(parts) if part["id"] == s.get("last_reminder")), None)
+    planned = [(datetime.fromisoformat(part["start"]), part.get("often", "once"), part["what"]) for part in parts]
+    with st.spinner("Thinking..."):
+        wish, which = everyday.edit_wish(said, planned, last)
+        if not wish:
+            return False
+        found = everyday.changed_reminder(said, planned[which[0]], my_wish()) if wish == "change" and which else None
+        forget_task()
+        s.stage = "day"
+        if not which:
+            say_ready("Which one do you mean? Say its name, or press Delete next to it.")
+        elif wish == "delete":
+            delete_planned([parts[number] for number in which])
+        elif not found:
+            s.last_reminder = parts[which[0]]["id"]
+            say_ready("Is that time over already? Tell me the new day and time.")
+        else:
+            old = parts[which[0]]
+            new = [fixer.as_part(*one) for one in found]
+            if "often" not in old and len(new) == 1 and found[0][1] == "once":  # a task keeps what was made for it
+                new = [{**old, "what": found[0][2], "start": new[0]["start"], "exact": True, "late": False}]
+            store.save_schedule(sorted([part for part in parts if part is not old] + new, key=lambda part: part["start"]))
+            s.last_reminder = new[0]["id"] if len(new) == 1 else None
+            line = "I've changed it. " + ". ".join(everyday.in_words(*one) for one in found) + "."
+            coach_says(line if my_language() == "English" else everyday.in_language(line, my_language()))
+    return True
+
+
+def delete_planned(parts):
+    """Take these out of their day. "Undo" brings them back."""
+    gone = {part["id"] for part in parts}
+    store.save_schedule([part for part in store.load_schedule() if part["id"] not in gone])
+    s.deleted = parts
+    say_ready("Okay, it's deleted. Say undo to bring it back." if len(parts) == 1 else
+              "Okay, they are deleted. Say undo to bring them back.")
+    s.note = ", ".join(part["what"] for part in parts)
 
 
 def help_cook(said, food, before, language):
@@ -1171,8 +1234,12 @@ def day_page():
                         late += f" · {everyday.OFTEN[part['often']]}"
                     name.html(f'<p class="thing plan-part"><b>{escape(part["what"])}</b>{when_words(part)} · '
                               f'{part["minutes"]} min{late}</p>')
-                    if plain_button(start, "Open" if part["kind"] == "fixed" or part["starter"] else "Start",
-                                    key=f"go_{part['id']}"):
+                    if part.get("often"):  # there is nothing to start in a reminder
+                        if plain_button(start, "Delete", key=f"gone_{part['id']}"):
+                            delete_planned([part])
+                            st.rerun()
+                    elif plain_button(start, "Open" if part["kind"] == "fixed" or part["starter"] else "Start",
+                                      key=f"go_{part['id']}"):
                         with st.spinner("Working on it..."):
                             open_part(part)
                         st.rerun()
@@ -1855,7 +1922,8 @@ with st.container(key="panel"):
                     coaching = s.get("want_coach") or not FIXER
                     kind = (None if s.get("coach_only") or s.get("from_list") or s.get("want_coach")
                             else everyday.asked_for(s.task))
-                    if kind != "remind" and not coaching and "reference" not in s and everyday.wants_text(s.task):
+                    if (kind != "remind" and not everyday.HOW_TO.search(s.task) and not coaching and "reference" not in s
+                            and everyday.wants_text(s.task)):
                         fix(s.task, just_write=True)  # "write a toast" needs no plan
                         next_page()
                     if kind == "subs":

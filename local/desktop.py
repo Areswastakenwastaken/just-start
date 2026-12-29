@@ -112,7 +112,7 @@ def like_an_app(window, address):
 
     def only_ours(_, going):
         """This window never shows another website."""
-        going.Cancel = not going.Uri.startswith((address.split("?")[0], "mailto:", "tel:", "data:text/calendar"))
+        going.Cancel = not going.Uri.startswith((address.split("?")[0], "mailto:", "tel:", "data:text/calendar", "data:application/pdf"))
 
     def right_click(_, click):
         """Copy and paste where there is text, and nothing anywhere else."""
@@ -136,36 +136,68 @@ def like_an_app(window, address):
 
 
 def ring(window):
-    """Shows a notification when a reminder is due, also while the window is minimised. It needs the small icon next to
-    the clock, because Windows doesn't show notifications from a program that it doesn't know."""
+    """Watches the clock, and shows each reminder when it is due, also while the window is minimised."""
     from datetime import datetime
-    from System.Drawing import Icon
-    from System.Windows.Forms import NotifyIcon, Timer, ToolTipIcon
+    from System.Windows.Forms import Timer
     import connect
     connect.can_ring = True
-    icon, timer, looked = NotifyIcon(), Timer(), [datetime.now()]
-    icon.Icon, icon.Text = Icon(str(HERE / "icon.ico")), "Unstuck"
-
-    def to_front(*_):
-        screen, handle = ctypes.windll.user32, window.native.Handle.ToInt32()
-        if screen.IsIconic(handle):
-            screen.ShowWindow(handle, 9)
-        screen.SetForegroundWindow(handle)
+    timer, looked, shown = Timer(), [datetime.now()], []
 
     def look(*_):
         before, looked[0] = looked[0], datetime.now()
         due = [what for when, what in list(connect.to_ring) if before < when <= looked[0]]
         if due:
-            icon.Visible = True
-            title = due[0] if len(due) == 1 else f"{len(due)} things: {', '.join(due)}"
-            icon.ShowBalloonTip(20000, title[:60], "It's time. Click to open Unstuck.", getattr(ToolTipIcon, "None"))
-    icon.Click += to_front
-    icon.BalloonTipClicked += to_front
-    timer.Interval = 5000
+            shown[:] = [box for box in shown if not box.IsDisposed]
+            shown.append(show_reminder(window, due, len(shown)))
+    timer.Interval = 2000
     timer.Tick += look
     timer.Start()
-    window.events.closing += lambda: setattr(icon, "Visible", False)
-    window.bell_icon = icon, timer  # or Python throws them away
+    window.reminders = timer, shown  # or Python throws them away
+
+
+def show_reminder(window, due, others=0):
+    """A small window of our own, on top of everything, that stays until they close it. Windows' own notifications are
+    silent and gone after a few seconds, so people missed them. It has no real buttons: if they are typing just then,
+    a key can't press one by accident."""
+    import winsound
+    from System.Drawing import Color, Font, Point, Size
+    from System.Windows.Forms import Cursors, Form, FormBorderStyle, FormStartPosition, Label, Screen
+    windows = ctypes.windll.user32
+    was_in_front, handle = windows.GetForegroundWindow(), window.native.Handle.ToInt32()
+    box = Form()
+    big = box.DeviceDpi / 96  # a screen set to 150% needs a bigger window
+    place = lambda *numbers: [int(number * big) for number in numbers]
+    box.Text, box.TopMost, box.ShowInTaskbar = "Unstuck reminder", True, False
+    box.FormBorderStyle, box.StartPosition = getattr(FormBorderStyle, "None"), FormStartPosition.Manual
+    box.BackColor, box.Size = Color.FromArgb(22, 28, 44), Size(*place(380, 132))
+    area = Screen.PrimaryScreen.WorkingArea
+    box.Location = Point(area.Right - box.Width - 20, area.Bottom - (box.Height + 12) * (others % 5 + 1) - 8)  # above the ones that are still open
+
+    def words(text, size, colour, x, y, wide, high, click=None):
+        label = Label()
+        label.Text, label.Font, label.ForeColor = text, Font("Segoe UI", size), Color.FromArgb(*colour)
+        label.Location, label.Size, label.AutoEllipsis = Point(*place(x, y)), Size(*place(wide, high)), True
+        label.UseMnemonic = False  # or an & in their words disappears
+        if click:
+            label.Cursor = Cursors.Hand
+            label.Click += click
+        box.Controls.Add(label)
+
+    def open_unstuck(*_):
+        box.Close()
+        if windows.IsIconic(handle):
+            windows.ShowWindow(handle, 9)
+        windows.SetForegroundWindow(handle)
+    words("It's time", 9.0, (160, 172, 200), 18, 12, 340, 20)
+    words(", ".join(due), 13.0, (255, 255, 255), 16, 34, 350, 54)
+    words("Open Unstuck", 10.0, (150, 190, 255), 16, 98, 120, 24, open_unstuck)
+    words("Close", 10.0, (200, 206, 220), 312, 98, 54, 24, lambda *_: box.Close())
+    box.Show()
+    if was_in_front:
+        windows.SetForegroundWindow(was_in_front)  # they go on typing where they were
+    windows.FlashWindow(handle, True)  # our button in the taskbar lights up too
+    winsound.PlaySound("Notification.Reminder", winsound.SND_ALIAS | winsound.SND_ASYNC)
+    return box
 
 
 def browser_window(address, folder):

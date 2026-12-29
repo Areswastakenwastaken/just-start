@@ -76,7 +76,8 @@ The first ten were checked on 26 December: each one starts and reaches the timer
 | `7376ceb` | 29 Dec | Four pages in the sidebar, and the rest under More. Every page does what they ask, also if it belongs to another page. Any yes sets a reminder, in any language: it is in My day, comes back if it repeats, and the Windows app shows a notification while it is open. Everything that it makes is written three times at once, and the best one is kept. It writes whole speeches. No daily limit any more, unless `DAILY_LIMIT` is set |
 | `05c197e` | 29 Dec | "Write a toast", "I need a caption" or "make a packing list" gets the thing itself straight away, instead of a plan for writing it. On a phone or in a small window, More no longer closes the sidebar. Two chores in one sentence no longer open an empty list |
 | `980319c` | 29 Dec | While it thinks, the word "Thinking" shimmers under the star, and the light around the star is clearer. "Hold to talk" comes and goes between the star and the words, until they have talked once |
-| next | 29 Dec | When an answer takes long, "Thinking" no longer covers the sentence that says so |
+| `df083ec` | 29 Dec | When an answer takes long, "Thinking" no longer covers the sentence that says so |
+| next | 29 Dec | Everything on My day can be changed or deleted by saying so, on every page: "make it 8", "an hour later", "delete the water reminder", "delete all", and "undo". Before, this became a second reminder. Reminders have a Delete button. "Take my pills at 9 pm" is a reminder too. Long explanations are laid out with headings, bullets, steps and bold words, and can be downloaded as a real PDF (`pdf.py`, new). "How do I..." is explained, and not planned. On Windows, a reminder shows its own small window with a sound, which stays until you close it. Google Calendar has its own card in the settings, with steps, and a wrong link is stopped before it is saved |
 
 Things to know before going back:
 

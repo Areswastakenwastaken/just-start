@@ -684,11 +684,14 @@ def judge_help(advice, reply):
 
 def with_title(answer, question=""):
     """Take the title off an answer, and tidy up its headings. Returns (title, the rest)."""
-    lines = [re.sub(r"^#+\s*", "# ", line.replace("**", "").strip()) for line in answer.splitlines()]
-    lines = [line for line in lines if line.strip("#-* ")]
+    lines = [re.sub(r"^[*•–]\s+", "- ", re.sub(r"^#+\s*", "# ", line.strip())) for line in answer.splitlines()]
+    lines = [line if not line.startswith("# ") and line.count("**") % 2 == 0 else line.replace("**", "") for line in lines]
+    lines = [re.sub(r"^\*\*([^*]{2,60}?):?\*\*:?$", r"# \1", line) for line in lines if line.strip("#-* ")]  # a bold line alone is a heading
     title = lines.pop(0)[2:] if len(lines) > 1 and lines[0].startswith("# ") else ""
     while len(lines) > 1 and lines[0].startswith("# "):  # the main point has no heading
         lines.pop(0)
+    if lines:  # the main point is read aloud
+        lines[0] = lines[0].replace("**", "").removeprefix("- ")
     return title.strip(" :.") or question.strip(" ?.")[:60].capitalize(), "\n".join(lines)
 
 
@@ -737,7 +740,9 @@ def solve(task, blocker, step, talk, details="", language=None, reference="", wo
         "that detail. Talk only about the problem, not the next step. Write your answer in "
         "two parts with an empty line between them. Part one is at most 35 words and is the "
         "only part said aloud: the most useful thing to know or do. Part two is only shown "
-        "on the screen: why it works, the steps in order, or an example. "
+        "on the screen: why it works, the steps in order, or an example. Part two is easy to take in at a glance: "
+        "short paragraphs, steps on lines of their own that start with 1. and 2. and so on, several things on lines that "
+        "start with -, and the few words that matter most in **bold**. "
         + ("They want a detailed explanation, so explain all of it from the start, in as many sections as it needs, "
            "300 to 1,500 words together. Each section starts with a line that has # and a short heading. "
            if wants_detail(talk.rpartition("Me: ")[2]) else

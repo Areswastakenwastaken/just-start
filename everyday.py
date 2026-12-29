@@ -121,7 +121,7 @@ def translate_long(lines, name):
 ASKS = {
     "message": "Asks for a message, email, reply, complaint or refund request to be written",
     "explain": "Asks what a bill, letter, message, document or chat means or says, or asks to explain a topic, an "
-               "idea or how something works, also as a PDF",
+               "idea or how something works or is done, such as how do I apply for it, also as a PDF",
     "todo": "Asks for a list, or names several different things they have to do",
     "remind": "Asks for a reminder or an alarm, with a word such as remind, alarm or don't let me forget. Only naming a "
               "task and its deadline is not this",
@@ -149,7 +149,7 @@ CHORE = re.compile(r"(?i)\b(clean|clear|delete|answer|reply|sort out|empty|organ
 # Only a clear order can be something that we can't do. Prism alone also refused "write my resume"
 ORDER = re.compile(r"(?i)^\W*(hey |please |can you |could you |will you )*(open|launch|play|search|google|browse|turn (on|off)|switch (on|off)|"
                    r"tell me (a joke|the news|the weather|the score))\b|\b(weather|joke|who won|cricket score|mausam|gaana (chala|baja)\w*)\b")
-REMINDER = re.compile(r"(?i)remind|alarm|wake me|forget|notify|yaad|याद|भूल|நினைவ|மறக்க|মনে করি|గుర్తు|ನೆನಪ|ഓർമ|યાદ|ਯਾਦ|ମନେ ପକା|आठवण")
+REMINDER = re.compile(r"(?i)remind|remember to|\b(ping|alert|nudge|tell|buzz) me\b|alarm|wake me|forget|notify|yaad|याद|भूल|நினைவ|மறக்க|মনে করি|గుర్తు|ನೆನಪ|ഓർമ|યાદ|ਯਾਦ|ମନେ ପକା|आठवण")
 
 
 A_LIST = re.compile(r"(?i)\b(list|to-?dos?|add|put|soochi|suchi)\b")
@@ -194,7 +194,9 @@ PAGE_IS_FOR = {
     "goals": "their big goals: something that they want to reach, learn or become",
     "subs": "subscriptions and payments that come back: names, prices and days, and cancelling one",
     "about": "facts about themselves: their work, studies, family, habits, likes and free hours",
-    "catch": "looking at mail and messages: a pasted message or chat, or the wish to check them"}
+    "catch": "looking at mail and messages: a pasted message or chat, or the wish to check them",
+    "day": "their plan: new tasks, deadlines and problems to put in it, other times for something in it, what is done, what comes "
+           "next, when they are busy or free, questions about it, and small talk"}
 
 
 def belongs_elsewhere(page, said):
@@ -205,6 +207,8 @@ def belongs_elsewhere(page, said):
     if MOCK or budget.used_up():
         clear = said.lower().startswith(("remind me", "write a", "explain "))
         return clear and which_kind(said) not in (page, None)
+    if page == "day" and is_reminder(said):
+        return True
     return coach.pick("Someone uses one page of an assistant. Does what they say belong on this page?",
                       f"This page is for {PAGE_IS_FOR[page]}.\nThey say: {said}", {
         "here": "Yes: it fits what this page is for, answers its question, or changes or asks about what is on it. A short "
@@ -227,8 +231,30 @@ def wants_text(text):
                 "with a word such as write, make, give me or I need, and they name the text or list",
         "message": "A message, mail or reply that goes to one person or company, or a reminder or an explanation",
         "school": "An essay, report, assignment, exercise or presentation for school or college",
-        "problem": "Anything else: a wish for their life such as money, a job or being fit, something to do, a deadline, a problem, or a thing that they have to do or prepare "
+        "problem": "Anything else: a wish for their life such as money, a job or being fit, something to do or to apply for, a deadline, a problem, or a thing that they have to do or prepare "
                    "themselves, also if writing is a part of it"}, sure=0.7) == "text"
+
+
+# An hour that they name, such as 9 pm, 9:30, at 7 or 8 baje
+AT_A_TIME = re.compile(r"(?i)\b\d{1,2}(:\d\d)? ?[ap]\.?m\b|\b\d{1,2}:\d\d\b|\bat \d{1,2}\b|\d ?(baje|o'clock)|\d ?(बजे|மணி|টা|গ|గంట)|"
+                       r"\bin \d+ (min|hour)|\bin (an|half an) hour")
+
+
+HOW_TO = re.compile(r"(?i)^\W*(please |can you |could you )?(tell me |explain (to me )?|show me )?(how (do|can|does|should) (i|you|we|one|someone)|how to|"
+                    r"what('s| is| are) the (steps|way|process|difference))\b(?!.*\b(due|deadline|exam|by (mon|tues|wednes|thurs|fri|satur|sun)day)\b)")
+
+
+def is_reminder(text):
+    """True for "remind me", and also for one small thing at an exact time, such as "take my pills at 9 pm": a plan with
+    steps is no help there."""
+    if MOCK or budget.used_up() or len(text.split()) > 25 or not (AT_A_TIME.search(text) or REMINDER.search(text)):
+        return False
+    return coach.pick("What does this person want from their assistant?", text, {
+        "remind": "To be reminded, pinged, alerted or told at a time or on a day, or not to forget something. Also if they only name "
+                  "one small thing and its exact time, such as a pill, a call, a class or a meeting, and nothing more",
+        "move": "To move or change something that is in their plan already, or to say when they are busy, free or asleep",
+        "else": "Anything else: a problem, a deadline for work that takes long, something to prepare, several things at once, a "
+                "message to write, an explanation, or a question"}, sure=0.6) == "remind"
 
 
 def asked_for(text):
@@ -239,6 +265,10 @@ def asked_for(text):
             return "subs"
         clear = text.lower().startswith(("remind me", "write a", "explain"))
         return which_kind(text) if clear else None
+    if is_reminder(text):
+        return "remind"
+    if HOW_TO.search(text) and not is_schoolwork(text):  # they ask for the way, and not yet for a plan
+        return "explain"
     kind = coach.pick(
         "Is this person asking an assistant to do something for them now, or telling a coach what "
         "they are avoiding?", text[:2000],
@@ -499,6 +529,70 @@ def is_it_right(said, reminders):
         sure={"yes": 0.6 if "?" not in said else 0.95, "no": 0.7, "change": 0}) or "change"
 
 
+def edit_wish(said, planned, last=None):
+    """Do they want to change or delete something that is set or planned already? planned is a list of (when, repeat, what),
+    and last is the place of the one that they have just set, so that "make it 8" means that one. Returns "change" or
+    "delete" and the places of what they mean, or (None, []) if they want something else, such as a new reminder."""
+    if not planned or len(said.split()) > 40 or re.fullmatch(r"(?i)\W*(sorry|no)?\W*not (now|tonight|today|yet|this evening)\W*", said):
+        return None, []  # "not tonight" is for the whole day, and must never delete something
+    if MOCK or budget.used_up():
+        wish = {"make it": "change", "change": "change", "delete": "delete", "cancel": "delete"}
+        wish = next((name for word, name in wish.items() if said.lower().startswith(word)), None)
+        return (wish, [last or 0]) if wish else (None, [])
+    names = [in_words(*one) for one in planned]
+    recent = f"\nThe one that they set or changed a moment ago: {names[last]}" if last is not None else ""
+    text = "What is in their app already:\n" + "\n".join(names) + f"{recent}\n\nNow they say: {said}"
+    wish = coach.pick("Someone has reminders and tasks in an app. They say something. What do they want?", text, {
+        "delete": "To delete, cancel, remove, stop or clear one or more things that are in the app already, or say that they "
+                  "don't need them or don't want to be reminded of them any more",
+        "change": "To give one thing that is in the app already another time, day, repeat or name, such as make it 8, not today "
+                  "but Friday, an hour later, every day instead, move the call to 5, or I meant 9:30",
+        "new": "Something that isn't in the app yet, or the same thing once more at another time too",
+        "done": "They say that they did something already: I called them, I took it, finished, paid",
+        "other": "Anything else: only yes, okay or thanks, a question, small talk, that they are tired, busy or free, only not now or "
+                 "not tonight, to move the whole day, or to write or explain something"},
+        sure={"delete": 0.5, "change": 0.45, "new": 0, "done": 0, "other": 0})
+    if last is not None and wish != "delete" and len(said.split()) < 7 and shifted(said, planned[last][0]):
+        wish = "change"
+    if wish == "change" and re.search(r"(?i)\b(everything|all|whole)\b", said):  # fixer.change() moves the whole day
+        wish = None
+    if wish not in ("delete", "change"):
+        return None, []
+    question = "Do they want to delete this one" if wish == "delete" else "Is this the one that they want to change"
+    chances = coach.pick_each([f"{question}: {name}?" for name in names], text, {
+        "yes": "Yes: they name it or something like it, or they say all, everything or both and it belongs to that"
+               + (". Or they name none, such as it, that or this, and it is the one from a moment ago" if last is not None else ""),
+        "no": "No: they mean another one, or they don't say which one"}, chance_of="yes") or [0] * len(names)
+    which = [number for number, chance in enumerate(chances) if chance >= (0.5 if wish == "delete" else 0.4)]
+    best = max(range(len(names)), key=lambda number: chances[number])
+    if not which and (best == last or len(names) == 1):  # "cancel the reminder" is the one from a moment ago
+        which = [best]
+    return wish, which if wish == "delete" else which and [best]
+
+
+def shifted(said, when):
+    """The new time for "an hour later", "push it by 30 minutes" or "half an hour earlier", or None if they say nothing like it."""
+    long = re.search(r"(?i)\b(half an|an|a|one|\d{1,3}) (hour|hr|minute|min|day|week)s?\b", said)
+    back = re.search(r"(?i)\b(earlier|sooner|prepone|before)\b", said)
+    if not long or not (back or re.search(r"(?i)\b(later|push|delay|postpone|snooze)\b", said)):
+        return None
+    word, unit = long[1].lower(), {"hr": "hour", "min": "minute"}.get(long[2].lower(), long[2].lower())
+    amount = 0.5 if word == "half an" else float(word) if word.isdigit() else 1
+    return when + timedelta(**{f"{unit}s": -amount if back else amount})
+
+
+def changed_reminder(said, reminder, language=None):
+    """The reminder the way they want it now, as a list, because "Monday and Friday" makes two. Returns None if it isn't clear
+    what should change."""
+    later = shifted(said, reminder[0])
+    if later:  # the model isn't good at this sum
+        return [(later, *reminder[1:])] if later > now() else None
+    found = find_reminders(in_plain_words(said), "", as_lines([reminder]), language)
+    if len(found) > 1 and not re.search(r"(?i)\b(and|also|too|both)\b", said):
+        found = [one for one in found if one[0] != reminder[0]]  # it kept the old day next to the new one
+    return found if found and found != [reminder] else None
+
+
 def adds_something(request, file, before, message):
     """True if the message has a reason, promise or fact in it that they never gave."""
     return coach.pick(
@@ -656,7 +750,7 @@ TEACHER = (
     "sentences, and say in passing what a difficult word means, but never explain a word that everyone knows. "
     "Being right matters most: leave out a number, a date or a name if you are not sure of it. Prices, fees, tax rates "
     "and deadlines change. If my question is about one of those, don't give it, but say who can tell me. Write formulas "
-    "as plain text, such as E = mc². No emojis, and no signs such as * or ** for bold words."
+    "as plain text, such as E = mc². No emojis, tables, drawings or code."
 )
 # How much they want to know, and how long the answer gets. Even the longest one stops when all is said
 SIZES = {
@@ -702,9 +796,13 @@ def explain_topic(question, before="", language=None, size="normal"):
         "Explain what I ask about, so that I really understand it.\n"
         "The first line is # and a title of 2 to 6 words. The next line is the main point in one or two sentences of at "
         f"most 35 words together, because it is read aloud. {SIZES[size][1]}\n"
-        "Never fill it up, never say anything twice, and write no summary or advice at the end. A section starts with a "
-        "line that has # and a short heading about the topic itself. Under it are paragraphs of two to five sentences. For "
-        "steps or a list, start each line with a -.",
+        "Never fill it up, never say anything twice, and write no summary or advice at the end.\n"
+        "Make it easy to take in at a glance, like a good page of notes. A section starts with a line that has # and a short heading "
+        "about the topic itself. Under it, a paragraph has one to three short sentences, and then a new one starts. Where you name "
+        "several parts, kinds, reasons, causes or examples, put each on its own line that starts with - and the **name in bold**, a "
+        "colon, and one or two sentences about it. For things that happen one after another, start the lines with 1. and 2. and so "
+        "on. A section has at most one list, and the list never repeats what the paragraph above it says. About every second section "
+        "has a list, where it fits. In the paragraphs, put the one or two words that matter most in **bold**, each only once.",
         text, max_words=coach.LONGEST, language=language, style=TEACHER, think="low" if size == "big" else "none")
     return coach.with_title(answer, question)
 
@@ -880,6 +978,8 @@ def find_reminders(request, file="", before="", language=None):
     old_days = [line.split("|")[1].strip() for line in before.splitlines()]
     if not file and not before:
         answer = "\n".join(hour_is_no_day(line, request) for line in answer.splitlines())
+    if before and not file:
+        answer = "\n".join(right_hour(line, request, before) for line in answer.splitlines())
     found = read_reminders(answer, today, "1 day" if request == PHOTO_ONLY else "0", old_days)
     if language and len(found) > 1:
         found = drop_doubles(found, request)
@@ -912,6 +1012,36 @@ def hour_is_no_day(line, request):
         # In another language it sometimes forgets the "pm"
         if re.search(rf"(?i)\b0?{hour}(:\d\d)? ?p\.?m\b", request) and 0 < hour < 12:
             parts[2] = f"{hour + 12}:{parts[2].split(':')[1]}"
+    return " | ".join(parts)
+
+
+HALF = re.compile(r"(?i)\b[ap]\.?m\b|morning|noon|evening|night|midnight|subah|dopahar|shaam|sham\b|raat|kaalai|maalai|\b0\d:\d\d|सुबह|"
+                  r"दोपहर|शाम|रात|காலை|மாலை|இரவு|সকাল|সন্ধ্যা|রাত")
+
+
+def right_hour(line, request, before):
+    """They change the time of a reminder. If they say 9:30 pm, that is it. "Make it 8" for something at 11 PM is 8 in the
+    evening, and never a time that is over already."""
+    parts = [part.strip() for part in line.split("|")]
+    # From "make it 10" it sometimes made "tell me 10 days before". One number alone, with the same day as before, is the hour
+    alone = re.findall(r"\d+(?::\d\d)?", request)
+    if (len(parts) == 5 and len(alone) == 1 and re.fullmatch(r"(1[0-2]|0?[1-9])(:\d\d)?", alone[0]) and f"| {parts[1]} |" in before
+            and not re.search(rf"(?i){alone[0]} ?(st|nd|rd|th|min|hour|hr|day|week|month|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|time)|"
+                              r"\b(earlier|later|before|after|ahead)\b|\b(the|on) \d", request)
+            and (parts[2] == "none" or not ":" in parts[2] or f"| {parts[2]} |" in before)):
+        parts[2], parts[4] = alone[0] if ":" in alone[0] else f"{int(alone[0]):02d}:00", "0"
+    if len(parts) != 5 or not re.fullmatch(r"\d{1,2}:\d\d", parts[2]):
+        return line
+    said = re.findall(r"(?i)\b(\d{1,2})(?::(\d\d))? ?([ap])\.?m\b", request)
+    hour, minute = map(int, parts[2].split(":"))
+    if len(said) == 1 and not re.search(r"(?i)\b(earlier|later|before|after)\b", request):
+        hour, minute = int(said[0][0]) % 12 + (12 if said[0][2].lower() == "p" else 0), int(said[0][1] or 0)
+    elif not HALF.search(request) and 0 < hour < 12 and re.search(rf"\b0?{hour}\b", request):
+        old = [int(cells[2].split(":")[0]) for cells in (row.split("|") for row in before.splitlines()) if len(cells) == 5 and ":" in cells[2]]
+        over = parts[1] == f"{now().day} {now():%B %Y}" and hour <= now().hour
+        if over or old and min(old) >= 12:
+            hour += 12
+    parts[2] = f"{hour:02d}:{minute:02d}"
     return " | ".join(parts)
 
 

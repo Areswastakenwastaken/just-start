@@ -496,6 +496,8 @@ def change(request, schedule):
             when = everyday.find_day(new["day"], now(), *map(int, new["time"].split(":")))
             if when:
                 match.update(start=when.isoformat(), exact=True, late=False)
+                if match.get("first"):  # a reminder that repeats counts from here now
+                    match["first"] = when.isoformat()
         else:
             fixed += make_schedule([new], free, busy, schedule)
     if any(new["kind"] == "fixed" for new in appointments):

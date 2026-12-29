@@ -102,7 +102,8 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    "I got the job!" is not theirs, and the model mixes that up. (built)
 
 25. "Explain this" also explains any topic. `SIZES` in `everyday.py` decides how long the answer gets: 2,000 words is the most, never the
-   goal. "Save as PDF" (`phone.py`) puts a white page in `#paper` and prints it, because the browser can write every Indian script. Under each PDF
+   goal. "Download PDF" makes a real file (`pdf.py`,
+   only Western letters). For Hindi and the others, "Save as PDF" (`phone.py`) puts a white page in `#paper` and prints it. Under each PDF
    it says that AI can be wrong. Explaining a school topic is fine, but the questions of an assignment go to the coach. (built)
 
 26. Prism puts the steps of a plan in order (`in_order` in `fixer.py`), because the model may return a book before it is in the bag. (built)
@@ -123,12 +124,21 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
 
 31. Anything that sounds like a yes sets a reminder (`is_it_right` in `everyday.py`), but "yes, but at 8" is a change. It goes into My day with
    `often` and `first`, and comes back if it repeats. The Android app rings by itself. The Windows app rings only while it is open (`ring` in
-   `local/desktop.py`), and the website can't, so always say honestly who will remind them. (built)
+   `local/desktop.py`), with its own small window that stays, because people missed Windows' notifications, and the website can't, so always say honestly who will remind them. (built)
 
 32. Quality comes before credits. What the app makes, and every new message, is written three times at once, and the best one is kept
    (`best_of` in `coach.py`). Thinking longer took 20 to 50 seconds and hardly helped, so don't use it where someone waits. (built)
 
 33. "Write a toast" or "I need a caption" gets the text itself, and no plan (`wants_text` in `everyday.py`, `one_text` in `fixer.py`). (built)
+
+34. "Make it 8", "an hour later" and "delete the water reminder" work for everything on My day, from every page (`change_planned` in `app.py`,
+   `edit_wish` in `everyday.py`). `last_reminder` is the one that they have just set, so they needn't name it. Python settles the hour
+   (`right_hour`, `shifted`): for something at 11 PM, 8 is 8 in the evening. "Undo" brings back what was deleted. "Not tonight" never deletes. (built)
+
+36. Long answers are laid out like good notes: headings with #, short paragraphs, lists with - or 1., and **bold** key words. `show_line` in
+   `app.py` and `pdf.py` draw these. The main point stays plain, because it is read aloud. (built)
+
+35. "Take my pills at 9 pm" is a reminder too, without the word remind (`is_reminder` in `everyday.py`). (built)
 
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
@@ -154,6 +164,7 @@ Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 - `alarm.py`: works out when to get up. `goals.py`: the next small step for each goal
 - `subs.py`: finds payments that come back, adds them up and works out the next day
 - `everyday.py`: what the everyday helpers say, and the checks that keep them honest
+- `pdf.py`: makes the PDF file of a long explanation
 - `phone.py`: the camera button, the WhatsApp, Share and Copy buttons, and a copy of the to-do list in
   the browser. They are in JavaScript because Streamlit doesn't have them
 - `app.py`: Streamlit page, timer and stages (task -> blocker -> details

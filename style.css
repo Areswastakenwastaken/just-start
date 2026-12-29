@@ -33,7 +33,12 @@ button, .download { user-select: none; -webkit-user-select: none; -webkit-touch-
 .line.read .more { margin-top: .8em; font-size: .94em; color: #c3cdd5; }
 .line.read b { display: block; font-size: .84em; font-weight: 600; letter-spacing: .03em; color: #e6ebee; }
 .line.scroll .head { margin-top: 1.2em; } .line.scroll .head + .more { margin-top: .2em; }
-.line .head b { font-weight: 600; color: #e6ebee; }
+.line .head { margin-top: 1.35em; }
+.line .head b, .line.read .head b { display: block; font-weight: 600; font-size: 1.1em; letter-spacing: 0; color: #fff; }
+.line .head + .more { margin-top: .35em; }
+.line .key, .line.read .key { display: inline; font-size: 1em; font-weight: 600; letter-spacing: 0; color: #fff; }
+.line .item { position: relative; padding-left: 1.7em; margin-top: .4em; }
+.line .item i { position: absolute; left: .3em; font-style: normal; color: #9fb4ff; }
 .line span { display: inline-block; animation: float-in .7s ease-out both; }
 .note { font-size: .8rem; color: #93a1ac; animation: float-in .7s both; margin-bottom: 10px; }
 .note span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

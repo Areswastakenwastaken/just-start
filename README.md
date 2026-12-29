@@ -223,7 +223,8 @@ stand-in for Streamlit. The star, the supernova and the black hole are drawn wit
 | `alarm.py`, `goals.py` | When to get up, and the next small step for each goal |
 | `subs.py` | Finds payments that come back |
 | `voice.py`, `talk.py` | Speech in, speech out, dictation, translation, and the button on the star |
-| `phone.py` | The camera, sharing and "Save as PDF" |
+| `phone.py` | The camera, sharing and the PDF button |
+| `pdf.py` | Makes the PDF of a long explanation |
 | `reader.py`, `eyes.py` | Reads files, and looks at photos |
 | `store.py`, `safe.py`, `about_you.py` | What it remembers, and how that is locked |
 | `budget.py` | The daily spending limit |
