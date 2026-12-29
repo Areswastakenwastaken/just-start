@@ -334,6 +334,13 @@ def from_words(said, today=None):
     return [sub for sub in read_answer(answer, said, today) if not copied.search(sub["name"]) or copied.search(said)]
 
 
+def to_cancel(text, mine):
+    """The ones that they want to get rid of, from "I want to cancel the gym"."""
+    if not re.search(r"(?i)\b(cancel|stop|end|quit|get rid|unsubscribe|band kar\w*|hata\w*)\b|बंद|रद्द|हटा|ரத்து|বাতিল|రద్దు", text):
+        return []
+    return [one for one in mine if not one["leaving"] and re.search(rf"(?i)\b{re.escape(one['name'].split()[0])}", text)]
+
+
 def which_gone(said, subs):
     """The ones that they say they cancelled. Prism must be sure, because it would vanish from the list."""
     if MOCK or budget.used_up():

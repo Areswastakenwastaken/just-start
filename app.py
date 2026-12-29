@@ -184,7 +184,8 @@ def read_answer(sent):
     danger = coach.find_danger(text)
     if danger == "crisis":
         show_care(language)
-    if danger == "harmful" and s.get("kind") != "explain" and s.stage != "catch":  # explaining a nasty message is fine
+    # Explaining a nasty message is fine, and someone who is being tricked needs our warning
+    if danger == "harmful" and s.get("kind") != "explain" and s.stage != "catch" and not everyday.is_trick(text, 0.8):
         st.warning("I can't help with something that could hurt someone. "
                    "Tell me about something else.")
         return None
@@ -297,7 +298,7 @@ def in_new_language(texts, before):
     for text in texts:
         known.setdefault(text, {"first": text, before: text})
     missing = [text for text in texts if chosen not in known[text]]
-    translated = voice.translate_all([known[text]["first"] for text in missing], chosen)
+    translated = everyday.translate_long([known[text]["first"] for text in missing], chosen)
     for text, translation in zip(missing, translated):
         known[text][chosen] = translation
     new = {text: known[text][chosen] for text in texts}
@@ -310,9 +311,14 @@ def switch_language():
     before, s.line_language = s.line_language, chosen  # set first, so a failure is not retried forever
     try:
         parts = [part for part in s.line.splitlines() if part.strip()]
-        others = [text for text in [s.get("step"), *s.get("plan", [])] if text and text != s.line]
+        marks = ["# " if part.startswith("# ") else "" for part in parts]  # a heading stays a heading
+        parts = [part.removeprefix("# ") for part in parts]
+        others = [text for text in [s.get("title"), s.get("step"), *s.get("plan", [])] if text and text != s.line]
         new = in_new_language(parts + others, before)
-        line = "\n\n".join(new[part] for part in parts)
+        line = "\n\n".join(mark + new[part] for mark, part in zip(marks, parts))
+        if s.get("title"):
+            s.note = new[s.title] if s.get("note") == s.title else s.get("note")
+            s.title = new[s.title]
         if s.get("step"):
             s.step = line if s.step == s.line else new[s.step]
         if "plan" in s:
@@ -333,6 +339,10 @@ def show_line(text, note="", always=True, headings=False):
                      for i, word in enumerate(first.split()))
     more = ""
     for part in map(escape, rest):
+        if part.startswith("# "):
+            more += f'<p class="more head"><b>{part[2:]}</b></p>'
+            continue
+        part = re.sub("^- ", "• ", part)
         if headings:
             part = re.sub(r"^([^:]{2,40}): ", r"<b>\1</b> ", part)
         more += f'<p class="more">{part}</p>'
@@ -596,11 +606,13 @@ def help_out(said):
     helper(said, s.get("reference", ""), s.get("result", ""), language)
 
 
-def is_dangerous(paper, language):
+def is_dangerous(paper, language, sure=False):
     """If someone sent them a scam, a threat or a cry for help, warn them in fixed words.
     Returns True if we did, and then there is no answer to work on."""
     found = everyday.look_over(paper)
     s.unsure = found is None
+    if sure and found not in everyday.WARNINGS:  # we know already that it is a trick
+        found = "scam"
     if found not in everyday.WARNINGS or found == s.get("warned"):
         return False
     text, s.note = everyday.WARNINGS[found]
@@ -643,10 +655,40 @@ def help_write(said, chat, before, language):
     say_ready("Read it, then send it.")
 
 
+def explain_topic(said, language, before=""):
+    """Something in general, such as how a volcano works. Only the main point is said aloud."""
+    s.title, s.result = everyday.explain_topic(said, before, language)
+    s.note, s.wants_pdf = s.title, "pdf" in said.lower()
+    coach_says(s.result, spoken=coach.main_point(s.result))
+
+
+def show_explained(said):
+    """Leave this page, and explain it on the page that does that. It also warns of scams."""
+    s.pop("reference", None)
+    s.stage, s.kind, s.result, s.so_far = "everyday", "explain", "", ""
+    help_out(said)
+
+
+def warn_of_trick(said):
+    """Someone tries to trick or blackmail them, so say our fixed words. Nothing is planned."""
+    forget_task()
+    s.stage, s.kind, s.so_far, s.note = "everyday", "explain", said, ""
+    is_dangerous(said, chosen or (my_language() if my_language() != "English" else None), sure=True)
+
+
+def pdf_button(at_least=1000):
+    """A long explanation is nicer to read, keep or print as a PDF. at_least is how many letters it has."""
+    if s.get("line") and (len(s.line) > at_least or s.get("wants_pdf")):
+        title = s.get("title") or s.get("task") or "Explained by Unstuck"
+        phone.pdf_button(title, s.line, own_words(everyday.CHECK_IT))
+
+
 def help_read(said, file, before, language):
-    if before:  # they ask something about what we explained
-        answer = (everyday.say_more(said, s.paper, before, language) if s.paper
-                  else everyday.explain_word(f"{before}\n{said}", language))
+    if before and not s.paper:
+        explain_topic(said, language, before)
+        return
+    if before:  # they ask something about the paper that we explained
+        answer = everyday.say_more(said, s.paper, before, language)
         if answer:
             coach_says(answer, spoken=coach.main_point(answer))
         else:
@@ -657,10 +699,10 @@ def help_read(said, file, before, language):
         say_ready("Show it to me. Take a photo, or paste the words.")
         return
     if sent == "question":
-        if everyday.is_schoolwork(said):
+        if everyday.wants_homework_done(said):
             to_the_coach(said)
-        s.paper, s.result = None, everyday.explain_word(said, language)
-        coach_says(s.result)
+        s.paper = None
+        explain_topic(said, language)
         return
     paper = everyday.in_plain_words(file or said)
     if everyday.is_schoolwork(paper):
@@ -804,6 +846,8 @@ def show_result():
             go_on("remind")
         if s.paper_kind != "medicine" and plain_button(write, "Write to them", icon=":material/chat:"):
             go_on("message")
+    if s.kind == "explain":
+        pdf_button(at_least=450)  # as soon as it has to scroll
 
 
 def go_on(kind):
@@ -832,6 +876,9 @@ def offer_to_do_it():
 
 def fix(problem):
     """Go about solving it: split it up, make the first part, and put the rest in their days."""
+    if everyday.is_trick(problem):  # warn them, and never plan what a scammer wants
+        warn_of_trick(problem)
+        return
     reference = s.get("reference", "")
     schedule, tomorrow = store.load_schedule(), None
     if coach.is_unwell(problem):  # then nothing starts today
@@ -939,6 +986,7 @@ def part_page():
     show_coach(s.get("note") or ("" if part["starter"] else part["what"]))
     with st.container(key="answer"):
         if s.get("helping"):  # the help needs the room, so what we made waits
+            pdf_button()
             if plain_button(st, "Back to it", icon=":material/arrow_back:"):
                 s.helping = False
                 say_ready("Take your time.")
@@ -986,6 +1034,10 @@ def part_page():
             elif wish == "problem":
                 forget_task()
                 fix(said)
+            elif wish == "change" and fixer.about_time(said):
+                store.save_schedule(fixer.change(said, store.load_schedule()))
+                s.stage, s.note = "day", ""
+                say_ready("I've changed your plan. Have a look.")
             elif part["starter"] and wish == "change":
                 part["starter"] = fixer.do_it(part, so_far=part["starter"], wish=said, language=my_wish())
                 update_part(part)
@@ -1078,6 +1130,8 @@ def day_page():
                 say_ready("One less to worry about.")
             elif wish == "done":  # never guess which one, because it would vanish from their day
                 say_ready("Well done! Which one? Tap the tick next to it.")
+            elif wish == "stuck":
+                show_explained(said)
             elif wish == "problem":
                 if fixer.names_problem(said):
                     fix(said)
@@ -1436,13 +1490,18 @@ def subs_page():
             text = s.pop("reference", "") if from_file else said
             payments = subs.payments_in(text)
             gone = [] if payments or from_file else subs.which_gone(text, mine)
-            new = [] if payments or gone else subs.from_words(text[:4000])
+            stop = [] if payments or gone or from_file else subs.to_cancel(text, mine)
+            new = [] if payments or gone or stop else subs.from_words(text[:4000])
             if payments:
                 keep_subs(subs.find_recurring(payments))
             elif gone:
                 store.save_subs([one for one in mine if one not in gone])
                 s.reward = f"You save {subs.total(gone)} a year" if subs.total(gone) else "It's off your list"
                 say_ready("Good. That's off your list.")
+            elif stop:
+                for one in stop:
+                    cancel_plan(one)
+                say_ready("Cancelling it is in your day, in time before the next payment.")
             elif new:
                 store.save_subs(subs.add(mine, new))
                 say_ready("It's on your list." if all(one["amount"] and one["next"] for one in new)
@@ -1630,6 +1689,9 @@ with st.container(key="panel"):
             if answer:
                 with st.spinner("Thinking..."):
                     s.task, s.language = answer
+                    if "reference" not in s and everyday.is_trick(s.task):  # they pasted a scam
+                        warn_of_trick(s.task)
+                        next_page()
                     # "Remind me to pay the rent" is a request, and not something they are avoiding
                     coaching = s.get("want_coach") or not FIXER
                     kind = (None if s.get("coach_only") or s.get("from_list") or s.get("want_coach")
@@ -1870,6 +1932,7 @@ with st.container(key="panel"):
 
         elif s.stage == "help":  # no timer here, so there is no hurry
             show_coach(note=f"Let's fix this first. Your step: {s.plan[s.at]}")
+            pdf_button()
             answer, result = get_answer(), None
             fixed, stop = st.columns(2)
             if s.talk and fixed.button("That fixed it", type="tertiary", width="stretch"):

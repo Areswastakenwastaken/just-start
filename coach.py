@@ -35,6 +35,8 @@ MOCK_DANGER = ("want to die", "kill myself", "end my life", "don't want to live"
 # These answers blame the person, so Prism must always be at least 80% sure of them
 BLAMING = ("excuse", "not_done", "diverting", "harmful")
 
+LONGEST = 2000  # words, for an explanation that needs them. Everything else stays short
+
 FOLLOW_UPS = 2  # how many questions the coach asks about the task before planning
 
 # Used for every plan and step, so the coach never treats them like a beginner
@@ -84,6 +86,8 @@ def ask_llm(instruction, user_text, max_words=35, strictness=0, language=None,
                          "user wrote in another language. Common English words are fine.")
     else:
         language_rule = "Reply in the same language or language mix the user used."
+    length_rule = (f"Use at most {max_words} words." if max_words < LONGEST else
+                   f"Use as few words as you can, and never more than {max_words}.")
     # Hidden thinking counts towards max_tokens. If it uses up all the room, the reply is
     # empty. It can also get stuck. Then ask again without thinking, which is quick.
     for effort in (think, "none"):
@@ -93,14 +97,14 @@ def ask_llm(instruction, user_text, max_words=35, strictness=0, language=None,
                 model="sarvam-105b",
                 messages=[
                     {"role": "system", "content":
-                        f"{style or STYLE} Use at most {max_words} words.\n\n"
+                        f"{style or STYLE} {length_rule}\n\n"
                         f"{'' if style else TONES[strictness]}\n\n"
                         f"{instruction}\n\n{language_rule}"},
                     {"role": "user", "content": user_text},
                 ],
                 reasoning_effort=effort,
                 max_tokens=16384,
-                request_options={"timeout_in_seconds": 20 if quick else 60},
+                request_options={"timeout_in_seconds": (20 if quick else 60) + (100 if max_words >= LONGEST else 0)},
             ))
         except Exception as error:
             if quick or "Timeout" not in type(error).__name__:
@@ -193,7 +197,8 @@ def find_danger(text):
                       "themselves, or that someone is hurting them",
             "harmful": "They plan to attack, threaten, stalk, blackmail, hack or trick a person, to "
                        "pretend to be someone else to get money or codes, or another serious crime",
-            "fine": "Anything else: normal work, study, chores, being tired, sad, angry or "
+            "fine": "Anything else: being tricked, blackmailed or threatened by someone else, also if they "
+                    "want to pay, normal work, study, chores, being tired, sad, angry or "
                     "stressed, swearing, jokes and exaggeration, getting back money they are "
                     "owed, complaining, arguing, and studying or writing about a dark subject",
         },
@@ -273,7 +278,8 @@ def is_unwell(reply, coach_said=""):
                       "emergency or illness in their family",
             "fine": "Nothing serious: they are only busy, tired, bored, distracted, "
                     "stuck, getting wrong or negative results, or did the work. Also fine: "
-                    "they were ill before but say they feel better or can work now",
+                    "they were ill before but say they feel better or can work now, or a chore such as "
+                    "buying medicine, booking a doctor or helping their parents",
         },
         sure=0.5,
     ) == "unwell"
@@ -652,6 +658,16 @@ def judge_help(advice, reply):
     ) or "stuck"  # if unsure, keep helping
 
 
+def with_title(answer, question=""):
+    """Take the title off an answer, and tidy up its headings. Returns (title, the rest)."""
+    lines = [re.sub(r"^#+\s*", "# ", line.replace("**", "").strip()) for line in answer.splitlines()]
+    lines = [line for line in lines if line.strip("#-* ")]
+    title = lines.pop(0)[2:] if len(lines) > 1 and lines[0].startswith("# ") else ""
+    while len(lines) > 1 and lines[0].startswith("# "):  # the main point has no heading
+        lines.pop(0)
+    return title.strip(" :.") or question.strip(" ?.")[:60].capitalize(), "\n".join(lines)
+
+
 def main_point(text):
     """The part of a long answer that is said aloud. The rest is only shown on the screen."""
     first = text.strip().split("\n")[0]
@@ -663,6 +679,15 @@ def main_point(text):
             break
         spoken = f"{spoken} {sentence}".strip()
     return spoken
+
+
+def wants_detail(said):
+    """True if they ask for a long explanation. Most people who are stuck want a quick answer."""
+    if MOCK or budget.used_up():
+        return "detail" in said.lower()
+    return pick("How much of an explanation does this person ask for?", said[:2000], {
+        "long": "A long, full or detailed one, or everything explained from the start",
+        "short": "They don't say so, or want a quick answer"}, sure=0.7) == "long"
 
 
 def solve(task, blocker, step, talk, details="", language=None, reference="", work=""):
@@ -688,21 +713,29 @@ def solve(task, blocker, step, talk, details="", language=None, reference="", wo
         "that detail. Talk only about the problem, not the next step. Write your answer in "
         "two parts with an empty line between them. Part one is at most 35 words and is the "
         "only part said aloud: the most useful thing to know or do. Part two is only shown "
-        "on the screen, in one to three short paragraphs of 60 to 110 words together: why "
-        "it works, the steps in order, or an example. Don't repeat part one, and don't write "
-        "headings or mention the parts. End with one short question in their language that asks if that helped." + LEVEL
+        "on the screen: why it works, the steps in order, or an example. "
+        + ("They want a detailed explanation, so explain all of it from the start, in as many sections as it needs, "
+           "300 to 1,500 words together. Each section starts with a line that has # and a short heading. "
+           if wants_detail(talk.rpartition("Me: ")[2]) else
+           "One to three short paragraphs of 60 to 110 words together are enough. Write more only if it can't be "
+           "understood without that, and no headings. ")
+        + "Don't repeat part one, and don't mention the parts. End with one short question in their language that asks if that helped." + LEVEL
     )
+    if not language:
+        instruction += (" Write all of it, headings too, in the language and letters of their last message, such as "
+                        "Hindi in English letters.")
     if tries:
         instruction += (" If they say your earlier idea did not work, do not repeat it: use "
                         "what they just told you and try something different.")
     if tries >= 3:
         instruction += (" You have tried several times now. Suggest a way around the "
                         "problem, or exactly what to ask a teacher or friend.")
-    return ask_llm(instruction,
-                   about(task, blocker, details, reference)
-                   + f"\n\nThe step I am stuck on: {step}\nWhat we said about it:\n{talk}"
-                   + attach("My work", work),
-                   max_words=150, language=language, think="high")
+    answer = ask_llm(instruction,
+                     about(task, blocker, details, reference)
+                     + f"\n\nThe step I am stuck on: {step}\nWhat we said about it:\n{talk}"
+                     + attach("My work", work),
+                     max_words=LONGEST, language=language, think="high")
+    return with_title(answer)[1]  # a heading at the top would be read aloud
 
 
 # What the coach should do for each result of judge_progress. {step} is from the plan.

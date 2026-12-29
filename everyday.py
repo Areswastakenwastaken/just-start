@@ -7,6 +7,7 @@ code works out the dates, checks the numbers and writes the calendar file."""
 import re
 import uuid
 from calendar import day_name, month_name
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from urllib.parse import quote
@@ -14,14 +15,14 @@ from urllib.parse import quote
 import budget
 import coach
 from store import now
-from voice import LANGUAGES, MOCK, translate, written_language
+from voice import LANGUAGES, MOCK, translate, translate_all, written_language
 
 # For each kind of help: its button, the icon, what the coach asks, what to take a photo of, and what
 # the box for typing says once there is an answer
 KINDS = {
     "message": ("Write for me", "chat", "Who is it for, and what do you want to say?",
                 "Answer a message: show it", "Want a change?"),
-    "explain": ("Explain this", "description", "Show me a bill, a letter or a message.",
+    "explain": ("Explain this", "description", "Show me a bill or a letter, or ask about anything.",
                 "Take a photo", "Ask me about it"),
     "todo": ("To-do list", "checklist", "What's on your mind? Say it in any order.",
              "Photo of a list", "What else? What's done?"),
@@ -79,10 +80,38 @@ def in_language(text, name, must_have=None, under=""):
     return line
 
 
+def translate_long(lines, name):
+    """Put a long explanation into another language. The translation model costs about 2 rupees for 1,000 letters, so a
+    long text would cost 15 and more. Sarvam 105B does it for a few paise, a few numbered lines at a time."""
+    if MOCK or budget.used_up() or sum(map(len, lines)) < 1500:
+        return translate_all(lines, name)
+    groups = [[]]
+    for line in lines:
+        if sum(map(len, groups[-1])) + len(line) > 1500:
+            groups.append([])
+        groups[-1].append(line)
+
+    def one(group):
+        try:
+            answer = coach.ask_llm(
+                f"Translate each numbered line into {name}, the way a good teacher would say it. Keep every line whole, with its "
+                "number and the | in front, and keep names, numbers and formulas. Write only the lines.",
+                "\n".join(f"{number} | {line}" for number, line in enumerate(group, 1)), max_words=600, language=name,
+                style="You translate a text for a learning app in India. Leave nothing out and add nothing.")
+        except Exception as error:
+            print("Going on with the translation model:", repr(error)[:100])
+            answer = ""
+        found = dict(re.findall(r"(?m)^\W*(\d+)\s*\|\s*(.+)$", answer))
+        return [found.get(str(number), "").strip() or translate(line, name) for number, line in enumerate(group, 1)]
+    with ThreadPoolExecutor(4) as pool:
+        return [line for group in pool.map(one, [group for group in groups if group]) for line in group]
+
+
 # ---------------------------------------------------------------- what they want
 ASKS = {
     "message": "Asks for a message, email, reply, complaint or refund request to be written",
-    "explain": "Asks what a bill, letter, message, document or chat means or says",
+    "explain": "Asks what a bill, letter, message, document or chat means or says, or asks to explain a topic, an "
+               "idea or how something works, also as a PDF",
     "todo": "Asks for a list, or names several different things they have to do",
     "remind": "Asks to be reminded of something on a day or at a time",
     "cook": "Asks what to cook or eat, or what groceries to buy",
@@ -158,6 +187,12 @@ UNSURE = ("I can't tell if this is real, so check with them another way before y
           "open a link.")
 
 
+TRICK = re.compile(r"(?i)https?:|www\.|\w\.\w{2,4}/|\.(com|xyz|info|top|link|site|online|apk)\b|\d{7}|@|\b(otp|pin|cvv|kyc|pan|aadhaar|"
+                   r"password|code|upi|whatsapp|telegram|click|tap|link|call|verify|download|install|transfer|send|share|register|"
+                   r"earn|won|win|winner|prize|lottery|gift|parcel|loan|invest\w*|double|job|police|arrest|immediately|urgent\w*|"
+                   r"blocked|money|cash|jail|bail|hospital|crypto|bitcoin|refund|reward|bonus|photos?|videos?|new number|(minutes?|mins?|hours?))\b")
+
+
 def look_over(paper):
     """What kind of paper or message this is: scam, hurting, threat, fine, or None if unsure."""
     if MOCK or budget.used_up():
@@ -178,9 +213,27 @@ def look_over(paper):
                     "report, invitation, notes or chat, even with a due date or a warning in it. "
                     "Jokes and exaggeration such as dying of boredom are also this",
         }, sure={"scam": 0.7, "hurting": 0.5, "threat": 0.5, "fine": 0.5})
+    # A trick needs a way in: a link, a number to call, a code, money first or something too good. A message without any
+    # of those is only a strict bill or a loud advert
+    if found == "scam" and paper.isascii() and not TRICK.search(paper):
+        found = "fine"
     # Blackmail also asks for money, but then the police matter more than the bank
     blackmail = re.search(r"\b(your|ur)\b.{0,25}\b(photo|video|pic|nude|secret)", paper.lower())
     return "threat" if found == "scam" and blackmail else found
+
+
+def is_trick(text, sure=0.6):
+    """True if they paste a scam where we ask what to do. Without this check, "enter the OTP" would become a step."""
+    if MOCK or budget.used_up():
+        return "otp" in text.lower()
+    if text.isascii() and not TRICK.search(text):
+        return False
+    return coach.pick("What did this person type to their assistant?", text[:4000], {
+        "scam": "A message that they got, or they tell about a call, a prize, a stranger, a bank or an office that wants money, a "
+                "code, bank details or an app from them, and it is very likely a trick",
+        "own": "They want to trick, threaten or hurt someone themselves. Or their own words about something they have to do, want or worry about, also about a real bank, bill, loan, "
+               "password, parcel, job or the police. Or a normal message, bill or offer that they got"},
+        sure=sure) == "scam"
 
 
 def is_schoolwork(text):
@@ -308,6 +361,7 @@ def write_message(request, file="", before="", grumble=False):
         message = ask(f"{said}\nYour last try blamed them, talked about them instead of to them, or said things "
                       "that I never told you. Say you to the person who gets it, and only ask for what I need.",
                       request, file, before, language=language, think="low")
+    message = re.sub(r"(?i),? *\b(this is|i am|i'm|my name is) \[[^\]]*\]", "", message)  # they know who writes to them
     # It sometimes adds a subject to a normal message, or a line with only [number] in it
     message = re.sub(r"(?m)^\W*\[[^\]]*\]\W*$", "", message)
     return (message if is_email else re.sub(r"^Subject:.*\n+", "", message)).strip()
@@ -395,12 +449,14 @@ def kind_of_paper(paper):
 def what_they_sent(text):
     """They typed or said something under "Explain this". Is it the paper, or a question?"""
     if MOCK or budget.used_up():
+        if re.match(r"(?i)(explain|what is|how) (?!this|the |it\b|that)", text):
+            return "question"
         return "missing" if len(text.split()) < 4 else "paper"
     return coach.pick(
         "Someone asked to have something explained. What is in their text?", text[:4000],
         {
             "paper": "The words of the bill, letter, message, notice, contract or chat itself",
-            "question": "A question about what a word, rule or thing means in general",
+            "question": "A question about a word, rule, topic or thing in general, or a wish to have one explained",
             "missing": "Only a request such as explain this bill or what does this letter say, without the "
                        "words of the bill or letter",
         }, sure=0.5) or "paper"
@@ -441,7 +497,8 @@ def explain(question, paper, kind, language=None):
         answer = ask(said, question or "What is this, and what does it mean for me?", paper,
                      language=language, think=think)
         found = dict(re.findall(r"(?m)^\W*(\d)\W*\|(.*)$", answer))
-        written = [found.get(str(number), "").strip(" *") for number in range(1, len(lines) + 1)]
+        # Sometimes it numbers the parts of one line once more
+        written = [re.sub(r"(^|\s)\d\s*\|\s*", r"\1", found.get(str(number), "")).strip(" *") for number in range(1, len(lines) + 1)]
         first, *rest = keep_true(written, paper)
         rest = [(heading, words) for heading, words in zip(headings, rest) if words]
         if first and first == written[0]:
@@ -474,13 +531,66 @@ def keep_true(lines, paper):
     return [" ".join(sentence for sentence in line if sentence in true) for line in lines]
 
 
-def explain_word(question, language=None):
-    """A question about something in general, such as what TDS means."""
+TEACHER = (
+    "You explain things clearly, like a good teacher who talks to a bright adult in India. Use everyday words and short "
+    "sentences, and say in passing what a difficult word means, but never explain a word that everyone knows. "
+    "Being right matters most: leave out a number, a date or a name if you are not sure of it. Prices, fees, tax rates "
+    "and deadlines change. If my question is about one of those, don't give it, but say who can tell me. Write formulas "
+    "as plain text, such as E = mc². No emojis, and no signs such as * or ** for bold words."
+)
+# How much they want to know, and how long the answer gets. Even the longest one stops when all is said
+SIZES = {
+    "small": ("A word, an abbreviation, one fact, or a small question that a few sentences answer",
+              "This is a small question. So after the main point, write only one short paragraph of 30 to 60 words, with no "
+              "headings, and stop."),
+    "normal": ("A topic, an idea, or how something works, without asking for much detail",
+               "After the main point, write two to four sections, 150 to 400 words together. Stop as soon as it is clear."),
+    "big": ("They ask for detail, for everything about it, for a long or full explanation, or for a PDF of a big topic",
+            "I want to know this in detail. So first think about which parts it has, and in which order they are easy to "
+            "understand. After the main point, write a section for each part, usually four to ten. Each says what it is, "
+            "how or why it happens, and gives an example if that helps, in one to three paragraphs. Every sentence tells "
+            "me something new. Most topics need 500 to 1,000 words. Go closer to 2,000 only if something important "
+            "would be missing."),
+}
+
+
+CHECK_IT = "Written by Unstuck, with Sarvam AI. It can be wrong, so check what is important."  # under every PDF
+
+
+def explain_topic(question, before="", language=None):
+    """Anything in general, such as what TDS means or how a volcano works. It is as long as the topic needs.
+    Returns (title, answer). Headings in the answer start with a #. before is our last answer about it."""
     if MOCK or budget.used_up():
-        return "It is tax that your office takes from your salary before you get it."
-    return ask("Explain what I ask about in at most 60 words, and why it matters to me. Give no "
-               "amounts, rates or dates, because they may have changed. End with who can tell me more.",
-               question, max_words=60, language=language)
+        if "detail" not in question:
+            return "What TDS is", "It is tax that your office takes from your salary before you get it."
+        return "How plants eat", ("Plants make their own food from light, water and air.\n# What goes in\n" + "Light falls on the leaf. " * 40
+                                  + "\n# What comes out\nSugar for the plant, and oxygen for us.")
+    text = question
+    if before:
+        text = (f"You explained this to me:\n{before}\n\nNow I say: {question}\n\nIf that is a new question, answer only that. If "
+                "I want your explanation changed, such as longer, shorter or in another language, write all of it again, and let "
+                "the title name the topic, not the change.")
+    size = coach.pick("How much does this person want to know?", question[:2000],
+                      {name: about for name, (about, _) in SIZES.items()}, sure=0.4) or "normal"
+    answer = coach.ask_llm(
+        "Explain what I ask about, so that I really understand it.\n"
+        "The first line is # and a title of 2 to 6 words. The next line is the main point in one or two sentences of at "
+        f"most 35 words together, because it is read aloud. {SIZES[size][1]}\n"
+        "Never fill it up, never say anything twice, and write no summary or advice at the end. A section starts with a "
+        "line that has # and a short heading about the topic itself. Under it are paragraphs of two to five sentences. For "
+        "steps or a list, start each line with a -.",
+        text, max_words=coach.LONGEST, language=language, style=TEACHER, think="low" if size == "big" else "none")
+    return coach.with_title(answer, question)
+
+
+def wants_homework_done(question):
+    """Explaining a topic is fine, also one from school. The questions of an assignment are for the coach."""
+    if MOCK or budget.used_up():
+        return is_schoolwork(question)
+    return coach.pick("What does this person want?", question[:4000], {
+        "learn": "To understand a topic, a law, an idea, an event or how something works, also if it is taught at school",
+        "work": "An exercise, exam question, essay or assignment done or answered for them, that they have to do "
+                "themselves"}, sure=0.7) == "work"
 
 
 def say_more(request, paper, before, language=None):
@@ -489,12 +599,12 @@ def say_more(request, paper, before, language=None):
     if MOCK or budget.used_up():
         return "You can pay it in the app."
     answer = ask(
-        "You explained a paper to me, and I am asking something more. If it is a question, answer it in "
-        "at most 60 words, only from what the paper says. If I want the explanation changed, such as "
+        "You explained a paper to me, and I am asking something more. If it is a question, answer it only from "
+        "what the paper says. At most 60 words are enough, unless I ask for more detail. If I want the explanation changed, such as "
         "shorter or in another language, write it again that way. Copy every date and amount exactly, "
         "and never work out a new number.",
         f"Your explanation was:\n{before}\n\nMy new question or wish: {request}", paper,
-        language=language or asked_language(request))
+        max_words=coach.LONGEST, language=language or asked_language(request))
     return "\n\n".join(line for line in keep_true(answer.splitlines(), paper) if line) or None
 
 

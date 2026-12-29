@@ -31,7 +31,7 @@ It also clears away the small things that pile up:
   news, such as a job offer, comes first.
 - **My alarm** says when to get up, from when you fall asleep and what waits for you tomorrow.
 - **My goals** keeps what you want to reach, and always has the next small step.
-- **Everyday help** writes a message, explains a confusing letter, sets a reminder, keeps a to-do list or finds a meal.
+- **Everyday help** writes a message, explains a confusing letter or any topic (and saves it as a PDF), sets a reminder, keeps a to-do list or finds a meal.
 - **Subscriptions** finds what you pay for again and again, and warns you before each payment.
 
 <div align="center"><img src="docs/catch.jpg" alt="Two plans in a group chat that are at the same time" width="49%"> <img src="docs/subs.jpg" alt="Three subscriptions with the total for a month and a year" width="49%"></div>

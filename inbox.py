@@ -49,10 +49,6 @@ def look_at(one, me=()):
     if not text:
         return []
     danger = everyday.look_over(f"From {one['who']}: {text}")
-    if danger == "scam" and text.isascii() and not re.search(
-            r"http|www|\.\w{2,4}/|\d{5}|@|otp|pin\b|kyc|\bpan\b|pay|fee|send|call|share|click|transfer|account|upi|earn|won\b",
-            text.lower()):
-        danger = "fine"  # an advert without anything to do in it is only an advert
     if danger in SERIOUS:  # nothing else in it matters as much
         return [{"id": uuid.uuid4().hex, "what": SERIOUS[danger].format(who=one["who"]), "kind": danger,
                  "when": None, "exact": False, "scam": False, **source(one)}]
@@ -124,6 +120,9 @@ def what_to_do(one, text, danger, lucky=False):
             + (" I know the good news in it already, so leave that out. Write what I must do now because of it, such as "
                "sign, send, pay or come, and by which day. If it asks me for nothing, write NONE." if lucky else ""),
             f"From: {one['who']}", text, max_words=90)
+    loose = [line.strip() for line in answer.splitlines() if line.strip()]
+    if "|" not in answer and len(loose) > 3 and loose[1].lower() in KINDS:  # it put each part on its own line
+        answer = "\n".join(" | ".join(loose[at:at + 4]) for at in range(0, len(loose), 4))
     lines = [[cell.strip() for cell in line.split("|")] for line in everyday.clean_lines(answer)]
     lines = [cells for cells in lines if len(cells) == 4 and cells[0]][:5]
     if danger == "scam":
@@ -133,22 +132,28 @@ def what_to_do(one, text, danger, lucky=False):
     lines = [cells for cells in lines if cells[1].lower() in KINDS and cells[1].lower() != "reply"]
     if not lines:
         return [] if one["where"] == "WhatsApp" else waits_for_answer(one, text)
-    answers = ["yes"] * len(lines) if MOCK or budget.used_up() else coach.pick_each(
+    chances = [1] * len(lines) if MOCK or budget.used_up() else coach.pick_each(
         [f'An assistant says this matters to them: "{cells[0]}, {cells[2]} {cells[3]}". Is that right?'
          for cells in lines], f"Someone got this message from {one['who']}:\n{text[:4000]}", {
-            "yes": "Yes: it says so, and they still have to do it, go there, know it or answer it",
+            "yes": "Yes: it says so, and they still have to do it, go there, know it or answer it. A bill, a fee, "
+                   "something to give back and a plan that runs out count too",
             "no": "No: it isn't in the message, is only an advert, is for someone else, or is already done",
-        }, 0.6)
+        }, chance_of="yes")
     items = []
-    # If Prism is busy, show it unchecked. A missed bill is worse than one line too many
-    for (what, kind, day, time), answer in zip(lines, answers or ["yes"] * len(lines)):
-        if answer != "yes":
+    # A missed bill is worse than one line too many. So if Prism is busy show it unchecked, and if it is unsure too
+    for (what, kind, day, time), chance in zip(lines, chances or [1] * len(lines)):
+        if chance < (0.4 if day.lower() not in ("", "none") else 0.6):  # without a day it is often only news
             continue
         when, exact = day_and_time(day, time, one["when"])
         if when and (when < now() - timedelta(hours=1) if exact else when.date() < now().date()):
             continue  # it is over
         if when and when > one["when"] + timedelta(days=300) and str(when.year) not in text:
             continue  # "20 December" in a message of 27 December was last week, not next year
+        twin = next((item for item in items if item["kind"] == kind.lower() and same(item["what"], what)
+                     and None in (when, item["when"])), None)
+        if twin:  # the same thing twice, once with its day
+            twin["when"], twin["exact"] = twin["when"] or when, twin["exact"] or exact
+            continue
         items.append({"id": uuid.uuid4().hex, "what": what.strip(" ."), "kind": kind.lower(), "when": when,
                       "exact": exact, "scam": False, **source(one)})
     return items or ([] if one["where"] == "WhatsApp" else waits_for_answer(one, text))

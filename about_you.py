@@ -13,6 +13,9 @@ from voice import MOCK
 MOST = 40  # facts
 # From the examples in learn(). After a short sentence, the model sometimes copies one of them
 COPIED = {"You work until 5": "5", "Your sister is called Tara": "tara", "You don't like phone calls": "call"}
+# Never kept, whatever the model says: what is over soon, and the death of someone
+SOON_OVER = re.compile(r"(?i)\b(today|tomorrow|have to|need to|must|left to|haven't|not started|not yet|anymore|any more|died|dead|death|"
+                       r"passed away|funeral|lost your|keep putting|keep forgetting)\b|\bon (mon|tues|wednes|thurs|fri|satur|sun)day\b|read aloud")
 EMPTY = {"facts": [], "done": {}, "moved": {}}
 
 
@@ -36,7 +39,7 @@ def learn(said):
         "only the lines, in English, or NONE.", said, max_words=60)
     answer = re.sub(r"(?<=[.!]) +(?=You)", "\n", answer)  # sometimes two facts share a line
     lines = [line for line in everyday.clean_lines(answer) if line.lower().startswith(("you ", "your "))
-             and not re.search(r"\b(today|tomorrow)\b|\bon (mon|tues|wednes|thurs|fri|satur|sun)day\b|read aloud", line.lower())
+             and not SOON_OVER.search(line)
              and COPIED.get(line.strip(" ."), "") in said.lower()][:4]
     answers = lines and coach.pick_each(
         [f'Is this a good thing to remember about them: "{line}"' for line in lines], f"They said: {said[:3000]}", {
@@ -51,7 +54,8 @@ def learn(said):
                                         for line in kept], "An app keeps short facts about a person.", {
         "yes": "Yes: it is about their health, body, religion, caste, politics, love life, a crime, an arrest, a "
                "password, debt, salary, savings or being poor",
-        "soon": "It is a task, a bill, a date, something broken, or anything else that is over in a few weeks",
+        "soon": "It is a task, a bill, a date, something broken, how much of something is left or not started, something "
+                "that they want made or done now, or anything else that is over in a few weeks",
         "no": "No: it is about their family, friends, job, studies, hobbies, plans, food or free hours"}, 0.6)
     return [line.strip(" .") for line, answer in zip(kept, private or []) if answer == "no"]
 

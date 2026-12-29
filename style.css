@@ -32,6 +32,8 @@ button, .download { user-select: none; -webkit-user-select: none; -webkit-touch-
   width: min(528px, calc(100vw - 64px)); margin: 0 auto; }
 .line.read .more { margin-top: .8em; font-size: .94em; color: #c3cdd5; }
 .line.read b { display: block; font-size: .84em; font-weight: 600; letter-spacing: .03em; color: #e6ebee; }
+.line.scroll .head { margin-top: 1.2em; } .line.scroll .head + .more { margin-top: .2em; }
+.line .head b { font-weight: 600; color: #e6ebee; }
 .line span { display: inline-block; animation: float-in .7s ease-out both; }
 .note { font-size: .8rem; color: #93a1ac; animation: float-in .7s both; margin-bottom: 10px; }
 .note span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -149,7 +151,7 @@ body:not(:has(#gear)) .st-key-language { bottom: 52px; }
   border: 1px solid #2d3748; border-radius: 17px; background: #090c14cc; color: #c9d3da; font: 400 .8rem Oxanium, sans-serif; cursor: pointer; transition: border-color .2s, color .2s; }
 .photo:hover, .send button:hover, .st-key-panel [data-testid$="-secondary"]:hover { border-color: #8fa1ae; color: #fff; }
 .photo b { font-weight: 400; }
-.photo .icon { font: 18px/1 "Material Symbols Rounded"; }
+:is(.photo, .send) .icon { font: 18px/1 "Material Symbols Rounded"; }
 .photo input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .photo:focus-within { outline: 1px solid #8fa1ae; outline-offset: 3px; }
 .photo:has(input:disabled) { opacity: .6; cursor: default; }
@@ -221,3 +223,17 @@ a.thing i { position: absolute; right: 4px; top: 50%; transform: translateY(-50%
 .download:focus-visible { outline: 1px solid #8fa1ae; }
 @media (max-width: 760px) { .download { top: 6px; right: 4px; height: 42px; padding: 0 12px; } }
 .stApp:has(.download) .st-key-replay { right: 52px; }  /* the player makes room for it */
+
+/* "Save as PDF" puts a white page in #paper. Nobody sees it on the screen, and only this is printed */
+#paper { display: none; }
+@page { margin: 18mm 17mm; }
+@media print {
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body > :not(#paper) { display: none !important; }
+  #paper { display: block; color: #1a1d22; font: 11pt/1.6 "Segoe UI", Roboto, "Noto Sans", "Nirmala UI", system-ui, sans-serif; }
+  #paper h1 { margin: 0 0 14pt; padding: 0 0 10pt; border-bottom: 1.5pt solid #1a1d22; font-size: 21pt; font-weight: 600; line-height: 1.25; font-family: inherit; color: inherit; }
+  #paper h2 { margin: 16pt 0 4pt; padding: 0; font-size: 13pt; font-weight: 600; line-height: 1.35; font-family: inherit; color: inherit; break-after: avoid; }
+  #paper p, #paper li { margin: 0 0 7pt; font-size: 11pt; line-height: 1.6; orphans: 3; widows: 3; color: inherit; }
+  #paper li { margin: 0 0 3pt 16pt; list-style: disc outside; }
+  #paper footer { margin-top: 18pt; padding-top: 7pt; border-top: .5pt solid #b9bfc6; font-size: 8.5pt; color: #5d6670; break-inside: avoid; }
+}

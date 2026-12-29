@@ -85,6 +85,29 @@ export default function({ parentElement, data }) {
 }
 """
 
+# The browser itself makes the PDF, because it can write every Indian script. We put a white page next to the app, and
+# style.css says that only this page is printed. In the window that opens, they choose "Save as PDF"
+PDF_JS = """
+export default function({ parentElement, data }) {
+  parentElement.querySelector("button").onclick = () => {
+    document.getElementById("paper")?.remove();
+    const paper = Object.assign(document.createElement("article"), { id: "paper" });
+    const add = (kind, text) => paper.append(Object.assign(document.createElement(kind), { textContent: text }));
+    add("h1", data.title);
+    for (const line of data.text.split("\\n").filter(line => line.trim()))
+      if (line.startsWith("# ")) add("h2", line.slice(2));
+      else if (line.startsWith("- ")) add("li", line.slice(2));
+      else add("p", line);
+    add("footer", data.note);
+    document.body.append(paper);
+    const name = document.title;
+    document.title = data.title;                   // this becomes the name of the file
+    if (window.Phone) window.Phone.print(data.title); else window.print();
+    setTimeout(() => document.title = name, 1000);
+  };
+}
+"""
+
 POCKET_JS = """
 export default function({ data, setTriggerValue }) {
   // After sending, a phone's keyboard stays open and covers half of the screen, so close it
@@ -106,6 +129,8 @@ picker = st.components.v2.component("photo", js=PHOTO_JS, isolate_styles=False, 
     '<label class="photo"><span class="icon">photo_camera</span><b></b><input type="file"></label>'))
 sender = st.components.v2.component("send", js=SEND_JS, isolate_styles=False, html=(
     '<div class="send"><button>WhatsApp</button><button>Share</button><button>Copy</button></div>'))
+paper = st.components.v2.component("pdf", js=PDF_JS, isolate_styles=False, html=(
+    '<div class="send"><button><span class="icon">picture_as_pdf</span>Save as PDF</button></div>'))
 pocket = st.components.v2.component("pocket", js=POCKET_JS)
 
 
@@ -119,6 +144,11 @@ def send_buttons(key, box="", text="", email=False, short=False):
     """Buttons that hand a text to WhatsApp or another app. box says which box on the page to read.
     short shows only the first button."""
     sender(key=key, data={"box": box, "text": text, "email": email, "short": short})
+
+
+def pdf_button(title, text, note):
+    """Turns a long answer into a PDF. A line that starts with # is a heading, and one with - belongs to a list."""
+    paper(key="pdf", data={"title": title, "text": text, "note": note})
 
 
 def keep_in_browser(saved):

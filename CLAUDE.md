@@ -24,7 +24,7 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    is not an excuse: the coach makes the rest of the plan harder. (built)
    Struggling is not an excuse either. Someone who is stuck, or presses "I'm stuck", goes to
    the help stage, which has no timer. The coach suggests a fix, tries another if that
-   fails, and then returns to the same step. Help can be up to 150 words: the main point is said
+   fails, and then returns to the same step. Help is about 100 words, and up to 2,000 if they ask for detail: the main point is said
    aloud, and the rest is shown in a box that scrolls. Other replies stay short, because they are
    read aloud. With schoolwork it teaches the method and never gives the answer. It must be 80% sure before it blames anyone.
    "Say it instead of typing" pauses the timer and turns speech into a tidy draft (Dictate).
@@ -101,6 +101,16 @@ Entry for the Sarvam Year-End Hackathon, Stop Procrastinating track, team of fou
    one. It only goes into their day when they ask. Good news in "Catch me up" has its own check in `inbox.py`, because a friend's
    "I got the job!" is not theirs, and the model mixes that up. (built)
 
+25. "Explain this" also explains any topic. `SIZES` in `everyday.py` decides how long the answer gets: 2,000 words is the most, never the
+   goal. "Save as PDF" (`phone.py`) puts a white page in `#paper` and prints it, because the browser can write every Indian script. Under each PDF
+   it says that AI can be wrong. Explaining a school topic is fine, but the questions of an assignment go to the coach. (built)
+
+26. Prism puts the steps of a plan in order (`in_order` in `fixer.py`), because the model may return a book before it is in the bag. (built)
+
+27. Everything typed is checked for scams (`is_trick` in `everyday.py`), or "enter the OTP" becomes a step in their plan. A victim gets the
+   fixed warning, and is never refused as if they were the scammer. `TRICK` lists what a scam needs, such as a link or a number to call: a
+   strict bill without one is not a scam. (built)
+
 Steps 4 and 5 are what make this more than a chatbot. Do them before any extras.
 
 ## Files
@@ -175,6 +185,7 @@ and say so if another file has to change.
   part. Sarvam 105B can't see pictures. About a second and a few paise each.
 - Own voice: `client.voice_cloning.convert` with `ref_audio` (5 to 15 seconds), at most 1,000
   characters. Sending `ref_audio` each time saves nothing in the Sarvam account.
+- Translating costs about 2 rupees for 1,000 letters. So `everyday.translate_long` lets Sarvam 105B do long texts.
 - Translate: `client.text.translate`, model `mayura:v1`, max 1,000 characters. Here
   the parameter IS `target_language_code`. It stops at the first new line, so send one line at a time.
 - Document AI: `client.doc_ai.parse` starts a job, then poll `get_status` and fetch

@@ -37,7 +37,8 @@ def split_up(problem, reference="", before="", hours=""):
         second = None if before else pool.submit(if_possible, split_one, problem, reference, before)
         drafts = [split_one(problem, reference, before), second and second.result()]
         parts = best_of([draft for draft in drafts if draft], problem)
-        things = [thing for thing in everyday.clean_lines(problems.result() or "") if not from_example(thing, problem)][:6]
+        things = [thing for thing in everyday.clean_lines(problems.result() or "")
+                  if not from_example(thing, problem) and not ONLY_A_HABIT.search(thing)][:6]
         if len(things) > 1 and not before:
             forgotten = whose_part(parts, things, problem)
             for more in pool.map(lambda thing: split_one(thing, reference, "")[:3], forgotten):
@@ -66,7 +67,7 @@ def split_up(problem, reference="", before="", hours=""):
             same["kind"] = "make"
         elif useful and useful[0]:
             parts.insert(0, {**parts[0], "what": useful[0], "kind": "make", "minutes": 5, "about": problem})
-    return add_missing(once_each(parts), problem) + appointments, free, busy
+    return add_missing(in_order(once_each(parts), problem), problem) + appointments, free, busy
 
 
 # What we can write if the plan has nothing for us: its name, and when it helps
@@ -105,6 +106,13 @@ def best_of(drafts, problem):
     return drafts[chances.index(max(chances))] if chances else drafts[0]
 
 
+# "I keep putting it off" says how they feel about the task. As a problem of its own, the model makes up a task for it
+ONLY_A_HABIT = re.compile(r"(?i)^\W*(and |but |so )?(i|i'm|i am|i've|i have)? ?(just |always |still |been |really |only )*"
+                          r"(keep|kept|keeps|can't|cannot|haven't|have not|never|don't|not|avoiding|delaying|procrastinating|scared|afraid|"
+                          r"bored|tired|stressed|lazy|putting|forgetting)\b( (on|to|stop|get|seem|want|feel|like|even|yet|start\w*|begin\w*|begun|"
+                          r"put\w*|delay\w*|avoid\w*|forget\w*|postpon\w*|procrastinat\w*|doing|of|it|this|that|them|off|all|myself|motivated|at|again))*\W*$")
+
+
 def whose_part(parts, things, problem):
     """Note for each part which problem it is for. Returns the problems that the plan forgot."""
     numbers = {str(number): thing for number, thing in enumerate(things)}
@@ -121,7 +129,7 @@ def whose_part(parts, things, problem):
             "forgotten": "A separate task or problem that they have to deal with, and no step of the plan is about it",
             "covered": "The plan has a step about it",
             "detail": "No task: when they work or are free, an age, a feeling, a reason or a detail of another problem, "
-                      "or an appointment to go to"}, 0.5)
+                      "that they keep putting it off or forgetting it, or an appointment to go to"}, 0.5)
     return [thing for thing, answer in zip(left, answers or []) if answer == "forgotten"]
 
 
@@ -134,6 +142,28 @@ def once_each(parts):
             kept.append(part)
         seen.add(same)
     return kept
+
+
+def in_order(parts, problem):
+    """The model may plan to return a book before it is in the bag. So Prism looks at every two steps, and a step
+    that another one needs is moved in front of it. All the others stay where they are."""
+    pairs = [(first, second) for number, second in enumerate(parts) for first in parts[:number]]
+    answers = pairs and coach.pick_each(
+        [f'Step A: "{second["what"]}". Step B: "{first["what"]}". Which one is done first?' for first, second in pairs],
+        f"Someone said: {problem}", {
+            "a": "Step A has to be done first. Step B needs it, or A makes no sense any more once B is done",
+            "b": "Step B has to be done first",
+            "any": "It doesn't matter, or it is not clear"})
+    swap = [(second, first) for (first, second), answer in zip(pairs, answers or []) if answer == "a"]
+    left, ordered = list(parts), []
+    while left:
+        waiting = [later["what"] for sooner, later in swap if sooner in left]
+        # If two steps wait for each other, just take the first one
+        ordered.append(next((part for part in left if part["what"] not in waiting), left[0]))
+        left.remove(ordered[-1])
+    for sooner, later in reversed(swap):  # what is needed on Thursday has to be ready by then too
+        sooner["day"] = later["day"]
+    return ordered
 
 
 def add_missing(parts, problem):
@@ -204,7 +234,8 @@ PARTS = (
     "meal plan, a budget, a packing list, a shopping list or answers to practise, then making it is the first part. "
     "If one part is enough, such as paying a "
     "bill, write only that one. "
-    "Add only what is needed to solve it, and never waiting or asking for more time. The first part is "
+    "Add only what is needed to solve it, and never waiting, asking for more time or setting a reminder, because you "
+    "remind me anyway. If it is an exercise or a sum, never say in a part which numbers to multiply or divide, or a result. The thing that I have to do is always one of the parts itself. The first part is "
     "small. Write parts 2 to 4 in English. Write only the lines.")
 TIMES = (
     "Find the times in what I say, one line for each. These examples show what someone says, and the lines:\n"
@@ -302,11 +333,16 @@ def split_one(thing, reference, before):
     return [{"what": thing[:60], "about": thing, "kind": "do", "minutes": 25, "day": "none", "time": "none"}]
 
 
+# The app reminds them anyway, medicine is not our business, and thinking is not a step
+NOT_A_PART = re.compile(r"(?i)\b(set|put|add|create|make|laga\w*)\b.{0,30}\b(reminder|alarm)\b|\breminder (set|laga)|"
+                        r"\btake\b.{0,20}\b(medicine|painkiller|tablet|pill)|^(think (about|of)|remember to|try to|stay|relax|take a (deep )?breath)\b")
+
+
 def read_parts(answer):
     parts = []
     for line in everyday.clean_lines(answer):
         cells = [cell.strip() for cell in line.split("|")]
-        if len(cells) == 4 and cells[0] and cells[1].lower() in KINDS:
+        if len(cells) == 4 and cells[0] and cells[1].lower() in KINDS and not NOT_A_PART.search(cells[0]):
             minutes = re.search(r"\d+", cells[2])
             parts.append({"what": cells[0].strip(" ."), "kind": cells[1].lower(), "day": everyday.english_day(cells[3]), "time": "none",
                           "about": "", "minutes": min(60, max(5, int(minutes.group()))) if minutes else 25})
@@ -497,6 +533,15 @@ def what_now(said, plan=""):
     }, sure=0.4) or "change"
 
 
+def about_time(said):
+    """True if they want another day or hour, and not another text."""
+    if MOCK or budget.used_up():
+        return "tonight" in said.lower() or "away" in said.lower()
+    return coach.pick("Someone looks at a task and a text that was made for it. What do they want to change?", said[:1000], {
+        "time": "When it happens: they are away, busy or free, or want another day or hour",
+        "text": "The text or the task itself: what it says, how long it is, its tone, its language, or a fact in it"}, sure=0.7) == "time"
+
+
 def move_missed(schedule, today=None):
     """What was not done in time gets a new time, without a fuss. If it has moved three times it was
     probably too big, so it gets shorter. Returns (schedule, what was moved)."""
@@ -518,6 +563,37 @@ def move_missed(schedule, today=None):
 
 
 # ---------------------------------------------------------------- doing the first part
+# Words to say aloud. The model likes to give advice about them, so it has to be told exactly
+TO_MANY = re.compile(r"(?i)\b(toast|speech|bhashan|farewell|vote of thanks|welcome address)\b")
+TO_ONE = re.compile(r"(?i)\b(say|tell|words|script|talk|introduc\w+|apolog\w+)\b")
+SPOKEN = ("Write exactly what I say at that moment, word for word, 50 to 100 words. The moment is now. {who} Say what I came to say, and "
+          "end warmly. Never mention that I have to say this, promised it, am nervous or don't know what to say, because "
+          "they mustn't know that. No advice to me. For a fact about me that you don't know, such as my name or what I "
+          "studied, write ___. Write only my words.")
+MANY = "Many people listen, and I greet them all first."
+ONE = ("Only the person that this is about listens, such as my boss, my parents, my partner or the interviewer. I start with Hello, "
+       "and always say you to them, never everyone, he or she.")
+def within(budget_lines, said):
+    """The model is bad at adding up, so leave out the last things until the budget fits the money they have."""
+    has = max([float(number.replace(",", "")) for number in re.findall(r"\d[\d,]*", said)], default=0)
+    lines, amounts = budget_lines.splitlines(), lambda line: [float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", line)][-1:]
+    while has >= 100 and sum(sum(amounts(line)) for line in lines) > has:
+        lines.remove(next(line for line in reversed(lines) if amounts(line)))
+    return "\n".join(lines)
+
+
+# What the finished thing looks like. The first one that fits counts
+SHAPES = {
+    r"outline|slide|presentation|deck|agenda": "Write five to seven lines about the subject itself, one for each slide or part: its name, a "
+        "colon, and in at most eight words what it says, all on one line, such as Our best month: what we did differently in May.",
+    r"budget": "Write at most seven lines, each with one thing, a colon and its amount in rupees, all on one line, with what I need most first. "
+        "Together they are not more than what I have.",
+    r"list|pack|checklist|shopping|ideas|questions": "Write six to ten short lines, one thing on each line.",
+    r"plan|schedule|routine|menu|week": "Write one line for each day or step: which one it is, a colon, and exactly what to do. Make the "
+        "first ones easy.",
+    r"": "It has at most eight short lines."}
+
+
 def do_it(part, reference="", so_far="", wish="", language=None, facts=""):
     """Make the thing itself: the message, the words for a call, the outline. Returns "" for
     something that only they can do, such as cleaning."""
@@ -549,18 +625,21 @@ def do_it(part, reference="", so_far="", wish="", language=None, facts=""):
                 "The journey: What was hard about it?\nThe day itself: What happened, step by step?\n"
                 "Afterwards: What changed because of it?\nMy view: Was it worth it?\n\n"
                 "Never ask about the task, such as when it is due or what I have done.")
+    elif (TO_MANY.search(what) or TO_ONE.search(what)) and not re.search(r"(?i)outline|slide|presentation|\blist", what):
+        said = SPOKEN.format(who=MANY if TO_MANY.search(what) else ONE)
     else:
-        said = ("Do this for me now. Give me the finished thing, ready to use: the list, the plan or the first "
-                "draft, in at most eight short lines. Fill it with your own good ideas that fit me, so that it is useful right "
-                "away. For something to present or write, that is the title of each part and what it says. For a habit or "
-                "a trip, it is what to do on each day. For shopping, it is what to buy. Stop when it is complete, with no "
-                "tips or notes after it. But never make up a fact about me, such as "
-                "my job, my past, a name or something that happened. If it needs one, leave a gap like ___, at most "
-                "three times. Never say what I have or don't have yet, and add nothing medical or legal, such as a "
-                "test or a medicine. If I gave an amount of money or a day, stay within it.")
-    said += (" It is only for this part, so leave out my other problems. Never tell me how to do it or what to "
-             "do next, and don't talk about it. Write only the thing.")
-    request = f"The part to do: {what}\nWhat I said about it: {problem}\nToday is {now():%A}."
+        shape = next(shape for word, shape in SHAPES.items() if re.search(word, what.lower()))
+        said = (f"Do this for me now, and give me the finished thing, ready to use. {shape} Fill it with your own good ideas that "
+                "fit me, so that it is useful right away. Stop when it is complete, with no tips or notes after it. But never "
+                "make up a fact about me, such as my job, my past, a name or something that happened. If it can't do without "
+                "one, write ___ in its place, at most twice. Never say what I have or don't have yet, and add nothing medical "
+                "or legal, such as a test or a medicine. If I gave an amount of money or a day, stay within it.")
+    if "Write only my words" not in said:
+        said += (" It is only for this part, so leave out my other problems. Never tell me how to do it or what to "
+                 "do next, and don't talk about it. Write only the thing.")
+    request = f"The part to do: {what}\nWhat I said about it: {problem}"
+    if re.search(r"(?i)\b(day|days|week|weeks|month|daily|habit|trip|routine|schedule)\b", f"{what} {problem}"):
+        request += f"\nToday is {now():%A}, but never write that."
     if facts and kind == "make":
         request += f"\nWhat you know about me. Leave it out unless it changes this part:\n{facts}"
     if so_far:
@@ -573,10 +652,14 @@ def do_it(part, reference="", so_far="", wish="", language=None, facts=""):
                              "never told you.", request, reference, max_words=170, language=language))
         made = again if again and how_right(again, request) > chance else made
     made = re.sub(r"(?im)^heading \w+:?\s*\n?", "", made.replace("**", ""))
-    made = re.sub(r"(?im)^\W*(note\b|<|here is|here's|you need to|fill in|(use|leave|keep) .{0,12}gap).*$\n?", "", made)
+    made = re.sub(r"(?im)^\W*(note\b|<|here is|here's|you need to|fill in|(use|leave|keep) .{0,12}gap).{0,90}$\n?", "", made)
     made = re.sub(r"^.*=\s*\n", "", made.strip())  # it copies the first line of our example
+    made = re.sub(r"(?im)^\W*(today is \w+|\w+day is the day|(fill|use|leave) .{0,8}gaps?\b.*|_+ for gaps?)\W*$\n?", "", made)  # or our rules
     made = re.sub(r"\n\s*\n", "\n" if school or kind == "call" or made.count("\n\n") > 4 else "\n\n", made)
-    made = re.sub(r"(?im)^\W*gap\W*_*\W*$\n?", "", made)
+    made = re.sub(r"(?im)^\W*(gaps?|note|extras?|_+)\b[^\n]{0,12}_{2,}.*$\n?|^\W*gap\W*_*\W*$\n?", "", made)
+    made = re.sub(r"(?m)^([^:\n]+:[^:\n]*\S):[ \t]*$", r"\1", made)  # "Day 1: buy a card:" needs only the first one
+    if "budget" in what.lower():
+        made = within(made, problem)
     # Two gaps in a row are enough
     return re.sub(r"(?:^\W*_{2,}[^\n]{0,20}$\n?){3,}", "___\n___\n", made, flags=re.M).strip()
 

@@ -10,6 +10,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
@@ -125,6 +127,13 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun share(text: String) = runOnUiThread {
             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+        }
+
+        /** Shows the phone's own print window, where they can save the page as a PDF. */
+        @JavascriptInterface fun print(name: String) = runOnUiThread {
+            val printer = getSystemService(PRINT_SERVICE) as PrintManager
+            try { printer.print(name, web.createPrintDocumentAdapter(name), PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()) }
+            catch (problem: RuntimeException) { Log.e("Unstuck", "This phone can't print", problem) }
         }
 
         /** Opens a file, such as the calendar file, in another app. */
