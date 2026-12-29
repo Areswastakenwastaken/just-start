@@ -221,8 +221,8 @@ vec2 bendSpace(vec2 p, float size) {     // around the black hole, the coach's v
   float smaller = r < 1. ? 1. : (1. + out_ * out_ / (out_ + gravity * .75 + .0001)) / r;              // stretched most right next to the disc
   return vec2(p.x * cos(turn) - p.y * sin(turn), p.x * sin(turn) + p.y * cos(turn)) * smaller;
 }
-float glint(vec2 p) {                    // while it thinks, one soft light travels slowly around the edge
-  return think * pow(.5 + .5 * cos(atan(p.y, p.x) - clock * 1.5), 7.);
+float glint(vec2 p) {                    // while it thinks, one light travels around the edge, so you see that it is busy
+  return think * 1.7 * pow(.5 + .5 * cos(atan(p.y, p.x) - clock * 2.4), 6.);
 }
 float circle(float d, vec3 ring) { float k = (d - ring.x) / ring.y; return ring.z * exp(-k * k); }
 
@@ -520,6 +520,7 @@ function look() {
   const fuse = page.querySelector(".fuse"), burn = fuse && fuse.getAnimations()[0];   // the timer's burning line
   timeLeft = burn ? clamp(1 - burn.currentTime / burn.effect.getTiming().duration) : null;
   if (moodGoal) mood = moodGoal;
+  page.body.classList.toggle("thinking", moodGoal === "thinking");   // style.css writes "Thinking" under the star
   titleGoal = note.dataset.title === "1" && moodGoal !== "thinking" ? 1 : 0;
   lookAtWords();
   if (points === null) { orbR = orbGoalR; orbY = orbGoalY; }

@@ -251,3 +251,12 @@ a.thing i { position: absolute; right: 4px; top: 50%; transform: translateY(-50%
 .st-key-more { gap: 2px; padding-left: 10px; border-left: 1px solid #1b2231; margin-left: 6px; }
 .st-key-more_folded { display: none !important; }
 body:not(.menu-open) .st-key-more { padding-left: 0; margin-left: 0; border: 0; }
+
+/* While it thinks: a word under the star, with a light that runs through it. It waits a moment, so quick answers don't flicker */
+body.thinking::after { content: "Thinking"; position: fixed; z-index: 3; left: 0; right: 0; top: calc(var(--orb-y, 40vh) + var(--orb-r, 90px) * 1.62 + 4px);
+  text-align: center; font: 16px Oxanium, sans-serif; letter-spacing: .14em; pointer-events: none; color: transparent;
+  background: linear-gradient(90deg, #a3adca calc(50% - 60px), #fff 50%, #a3adca calc(50% + 60px)) 0 0 / 300px 100% repeat-x; -webkit-background-clip: text; background-clip: text;
+  animation: appear .5s .4s both, shimmer 1.8s linear infinite; }
+@keyframes appear { from { opacity: 0; } }
+@keyframes shimmer { to { background-position: 300px 0; } }
+@media (prefers-reduced-motion: reduce) { body.thinking::after { animation: none; color: #c9cfe4; } }

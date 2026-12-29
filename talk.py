@@ -6,14 +6,16 @@ import base64
 import streamlit as st
 
 # An invisible round button on top of the star. trip.html says where the star is.
-HTML = '<button type="button" aria-label="Hold to talk"></button><p role="status"></p>'
+HTML = '<button type="button" aria-label="Hold to talk"></button><p role="status"></p><i aria-hidden="true">Hold to talk</i>'
 CSS = """
 button { position: fixed; z-index: 3; left: 50%; top: var(--orb-y, 40vh); width: max(56px, calc(var(--orb-r, 90px) * 2.3));
   aspect-ratio: 1; transform: translate(-50%, -50%); border: 0; border-radius: 50%; background: none; cursor: pointer;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 button:focus-visible { outline: 1px solid #8fa1ae; outline-offset: 6px; }
-p { position: fixed; z-index: 3; left: 0; right: 0; top: calc(var(--orb-y, 40vh) + var(--orb-r, 90px) * 1.62 + 8px); margin: 0;
+p, i { position: fixed; z-index: 3; left: 0; right: 0; top: calc(var(--orb-y, 40vh) + var(--orb-r, 90px) * 1.62 + 8px); margin: 0;
   text-align: center; font: 13px Oxanium, sans-serif; letter-spacing: .06em; color: #a9b6c0; pointer-events: none; text-shadow: 0 0 4px #04050a, 0 0 8px #04050a; }
+i { font: 15px Oxanium, sans-serif; color: #d5dde4; opacity: 0; transition: opacity .8s; }
+i.show { opacity: 1; }
 """
 JS = """
 const LONGEST = 29000, HOLD = 400;       // thousandths of a second
@@ -25,6 +27,20 @@ export default function({ parentElement, setTriggerValue }) {
   if (button.ready) return;                                        // the page ran again, but the button is the same
   button.ready = true;
   let recorder = null, wanted = false, downAt = 0, limit = 0;
+
+  // The sign "Hold to talk" comes for a moment, goes, and comes back later. Once they have talked, they know it
+  const sign = parentElement.querySelector("i"); let seconds = 0;
+  const signClock = setInterval(() => {
+    const speaking = [...document.querySelectorAll(".st-key-replay audio")].some(sound => !sound.paused);
+    const free = !shared.state && !shared.talked && !speaking && !hint.textContent && !document.body.classList.contains("thinking");
+    seconds = free ? seconds + 1 : 0;                              // it waits until everything is quiet
+    // It goes between the star and the coach's words, if there is room. The numbers come from trip.html
+    const css = getComputedStyle(button), middle = parseFloat(css.getPropertyValue("--orb-y")), size = parseFloat(css.getPropertyValue("--orb-r"));
+    const tops = [...document.querySelectorAll(".st-key-coach :is(.note, .line)")].map(e => e.getBoundingClientRect()).filter(e => e.height).map(e => e.top);
+    const top = Math.min(middle + size * 1.62 + 8, Math.min(...tops) - 40), room = top > middle + size * .95;
+    if (free && room) sign.style.top = top + "px";
+    sign.classList.toggle("show", free && room && seconds % 12 >= 1 && seconds % 12 < 5);
+  }, 1000);
 
   const say = text => { hint.textContent = text; };
   const rest = () => { shared.state = ""; shared.level = 0; recorder = null; say(""); };
@@ -52,7 +68,7 @@ export default function({ parentElement, setTriggerValue }) {
         button.send(await toWav(new Blob(pieces)));
       } catch { rest(); say("That didn't record. Please try again"); }
     };
-    recorder.start(); shared.state = "listening";
+    recorder.start(); shared.state = "listening"; shared.talked = true; sign.classList.remove("show");
     limit = setTimeout(stop, LONGEST);
     say(downAt ? "Let go to send" : "Tap to send");
     measure(mic);
@@ -87,7 +103,7 @@ export default function({ parentElement, setTriggerValue }) {
   const keyDown = event => { if (key(event)) { event.preventDefault(); down(); } }, keyUp = event => { if (event.code === "Space" && downAt) { event.preventDefault(); up(); } };
   document.addEventListener("keydown", keyDown); document.addEventListener("keyup", keyUp);
   rest();
-  return () => { stop(); button.ready = false; document.removeEventListener("keydown", keyDown); document.removeEventListener("keyup", keyUp); };
+  return () => { stop(); clearInterval(signClock); button.ready = false; document.removeEventListener("keydown", keyDown); document.removeEventListener("keyup", keyUp); };
 }
 
 async function toWav(blob) {               // any recording in, 16,000 samples a second out, as base64
